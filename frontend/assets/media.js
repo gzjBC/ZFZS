@@ -78,8 +78,10 @@ export function mountMedia(root, {anime, request, apiBase, escape, onTrackUpdate
         </li>`).join("")}</ul>
       </section>`).join("");
     $("[data-media-resources]").innerHTML = `${labels[data.status] ? `<p class="hint">${escape(labels[data.status])}</p>` : ""}
-      ${data.page_url ? `<a class="more-link" target="_blank" rel="noopener noreferrer"
-        href="${escape(data.page_url)}">去蜜柑计划查看 ↗</a>` : ""}${groups}`;
+      ${data.search_url || data.page_url ? `<a class="more-link" target="_blank" rel="noopener noreferrer"
+        href="${escape(data.search_url || data.page_url)}">在蜜柑计划查看 ↗</a>` : ""}
+      ${data.rss_url ? `<a class="more-link" target="_blank" rel="noopener noreferrer"
+        href="${escape(data.rss_url)}">公开 RSS ↗</a>` : ""}${groups}`;
   }
 
   async function loadResources() {
@@ -88,6 +90,53 @@ export function mountMedia(root, {anime, request, apiBase, escape, onTrackUpdate
       guard(()=>{ view.resources = data; renderResources(); });
     } catch(e) {
       guard(()=>{ $("[data-media-resources]").textContent = e.message || "读取下载资源失败"; });
+    }
+  }
+
+  async function bindSource(source) {
+    await write(base + "/source", {source});
+    await refreshLibrary();
+    if(signal.aborted) return;
+    $("[data-media-source] [name=source]").value = view.library.mikan_id ?? "";
+    $("[data-media-search-results]").replaceChildren();
+    message("蜜柑计划来源已绑定。");
+    await loadResources();
+  }
+
+  async function findSource() {
+    const button = $("[data-media-find]");
+    const panel = $("[data-media-search-results]");
+    if(button.disabled) return;
+    button.disabled = true;
+    panel.textContent = "正在蜜柑计划查找这部番…";
+    try {
+      const data = await request("POST", base + "/source/discover", {timeout:35000});
+      if(signal.aborted) return;
+      if(data.mikan_id) {
+        await refreshLibrary();
+        if(signal.aborted) return;
+        $("[data-media-source] [name=source]").value = view.library.mikan_id ?? "";
+        panel.textContent = data.status === "matched" ? "已自动绑定蜜柑计划来源。" : "已绑定蜜柑计划来源。";
+        await loadResources();
+      } else {
+        const notes = {
+          choose:"请选择正确的番剧或季度。",
+          not_found:"没有找到这部番的来源，可前往蜜柑计划搜索或手动补录。",
+          unavailable:"暂时无法查询蜜柑计划，可以重试或手动补录。"
+        };
+        panel.innerHTML = `<p class="hint">${escape(notes[data.status] || "")}</p>
+          ${data.candidates.map(row=>`<div class="media-candidate">
+            <a class="more-link" target="_blank" rel="noopener noreferrer"
+              href="${escape(row.page_url)}">${escape(row.title)} ↗</a>
+            <button type="button" class="btn btn-ghost btn-sm" data-media-use="${row.mikan_id}">使用这个来源</button>
+          </div>`).join("")}
+          <a class="more-link" target="_blank" rel="noopener noreferrer"
+            href="${escape(data.search_url)}">在蜜柑计划搜索 ↗</a>`;
+      }
+    } catch(e) {
+      if(!signal.aborted) panel.textContent = e.message || "查找失败，请重试。";
+    } finally {
+      button.disabled = false;
     }
   }
 
@@ -224,6 +273,14 @@ export function mountMedia(root, {anime, request, apiBase, escape, onTrackUpdate
   root.addEventListener("click", async event=>{
     const button = event.target.closest("button");
     if(!button) return;
+    if(button.hasAttribute("data-media-find")) return findSource();
+    if(button.dataset.mediaUse) {
+      button.disabled = true;
+      try { await bindSource(button.dataset.mediaUse); }
+      catch(e) { message(e.message || "绑定来源失败", true); }
+      finally { button.disabled = false; }
+      return;
+    }
     if(button.hasAttribute("data-media-scan")) return scan();
     if(button.dataset.mediaPage) return scan(Number(button.dataset.mediaPage));
     if(button.dataset.mediaEpisode) return openEpisode(
@@ -262,11 +319,7 @@ export function mountMedia(root, {anime, request, apiBase, escape, onTrackUpdate
     button.disabled = true;
     try {
       if(form.matches("[data-media-source]")) {
-        const source = form.elements.source.value.trim();
-        await write(base + "/source", {source});
-        message("蜜柑计划来源已绑定。");
-        await refreshLibrary();
-        await loadResources();
+        await bindSource(form.elements.source.value.trim());
       } else {
         const file = view.scan.items[Number(form.dataset.mediaCandidate)];
         const episode = Number(form.elements.episode.value);
@@ -311,12 +364,17 @@ export function mountMedia(root, {anime, request, apiBase, escape, onTrackUpdate
         <div data-media-player hidden></div>
         <details class="media-details" open>
           <summary>下载资源</summary>
-          <form class="media-source" data-media-source>
-            <label>蜜柑计划来源<input name="source" class="input" required value="${library.mikan_id ?? ""}"
-              placeholder="番剧页地址、公开 RSS 或番剧编号"></label>
-            <button type="submit" class="btn btn-ghost btn-sm">绑定来源</button>
-          </form>
-          <div data-media-resources><p class="hint">正在读取资源…</p></div>
+          <button type="button" class="btn btn-ghost btn-sm" data-media-find>自动查找来源</button>
+          <div data-media-search-results role="status"></div>
+          <details class="media-details">
+            <summary>手动填写来源</summary>
+            <form class="media-source" data-media-source>
+              <label>蜜柑计划来源<input name="source" class="input" required value="${library.mikan_id ?? ""}"
+                placeholder="番剧页地址、公开 RSS 或番剧编号"></label>
+              <button type="submit" class="btn btn-ghost btn-sm">绑定来源</button>
+            </form>
+          </details>
+          <div data-media-resources></div>
         </details>
         <details class="media-details">
           <summary>本地入库</summary>
@@ -326,7 +384,8 @@ export function mountMedia(root, {anime, request, apiBase, escape, onTrackUpdate
         </details>
         <p data-media-status role="status" class="hint"></p>`;
       renderEpisodes();
-      void loadResources();
+      if(library.mikan_id) void loadResources();
+      else void findSource();
     });
   }).catch(e=>{
     if(e.code !== 1002 && e.code !== 1100) guard(()=>{

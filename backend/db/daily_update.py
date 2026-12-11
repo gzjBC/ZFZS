@@ -1,8 +1,11 @@
-"""每日番剧数据更新（一次跑完三件事）。
+"""每日番剧数据更新（一次跑完六件事）。
 
     1. 按当前季度补番：走 Bangumi 季度检索，把当季新番拉进库（sync_season）
     2. 增量更新已有番的集数：只处理 airing，避免打爆上游（run_sync incremental）
     3. 封面本地化：新番的 lain.bgm.tv 图下到 static/covers 并改写 cover_url
+    4. 首页 hero 高清图：挑前 8 部下 1200px 大图到 covers/large
+    5. 列表缩略图：把封面压成 240px 存 covers/thumb，列表页只下缩略图
+    6. 每周更新时间：B站番剧/国创时间表 + yuc.wiki 新番表 → animes.broadcast_time
 
 三种触发方式，共用 ``run_daily_update()`` 这一条实现：
     - 后端内置调度（app/services/maintenance.py，每天 DAILY_SYNC_AT 到点跑）
@@ -68,6 +71,8 @@ def run_daily_update(
     skip_episodes: bool = False,
     skip_covers: bool = False,
     skip_hero_covers: bool = False,
+    skip_thumbs: bool = False,
+    skip_airtimes: bool = False,
     force: bool = False,
     quiet: bool = False,
 ) -> dict:
@@ -90,7 +95,7 @@ def run_daily_update(
 
     try:
         if not skip_season:
-            say(f"--- 1/3 按季度补番 {target_season} ---")
+            say(f"--- 1/6 按季度补番 {target_season} ---")
             db = SessionLocal()
             try:
                 res = sync_season(db, target_season)
@@ -103,7 +108,7 @@ def run_daily_update(
                 + (f"（{res['skipped']}）" if res.get("skipped") else ""))
 
         if not skip_episodes:
-            say("--- 2/3 更新放送中番剧的集数 ---")
+            say("--- 2/6 更新放送中番剧的集数 ---")
             db = SessionLocal()
             try:
                 res = run_sync(db, job_type="incremental", statuses=("airing",))
@@ -115,7 +120,7 @@ def run_daily_update(
         engine.dispose()
 
     if not skip_covers:
-        say("--- 3/4 封面本地化 ---")
+        say("--- 3/6 封面本地化 ---")
         try:  # 脚本直跑时 db 在 sys.path[0]，被 app 调用时走包路径
             from download_covers import download_all
         except ImportError:  # pragma: no cover
@@ -132,7 +137,7 @@ def run_daily_update(
                 f"失败 {cover_stat['failed']}，改路径 {cover_stat['relinked']}")
 
     if not skip_hero_covers:
-        say("--- 4/4 首页 hero 高清图 ---")
+        say("--- 4/6 首页 hero 高清图 ---")
         try:
             from fetch_hero_covers import fetch as fetch_hero
         except ImportError:  # pragma: no cover
@@ -148,18 +153,78 @@ def run_daily_update(
             say(f"    候选 {hero_stat['total']} 部，新下 {hero_stat['downloaded']}，"
                 f"已有 {hero_stat['skipped']}，失败 {hero_stat['failed']}")
 
+    if not skip_thumbs:
+        say("--- 5/6 列表缩略图 ---")
+        try:
+            from make_thumbs import build as build_thumbs
+        except ImportError:  # pragma: no cover
+            from db.make_thumbs import build as build_thumbs
+
+        try:
+            thumb_stat = build_thumbs(quiet=True)
+        except Exception as exc:  # noqa: BLE001 - 缩略图失败只是回退原图，不影响主流程
+            stat["thumb_stat"] = {"error": f"{type(exc).__name__}: {exc}"}
+            say(f"    缩略图失败：{type(exc).__name__}: {exc}")
+        else:
+            stat["thumb_stat"] = thumb_stat
+            say(f"    共 {thumb_stat['total']} 张，新建 {thumb_stat['built']}，"
+                f"跳过 {thumb_stat['skipped']}，失败 {thumb_stat['failed']}，"
+                f"省下 {thumb_stat['saved_bytes'] // 1024} KB")
+
+    if not skip_airtimes:
+        say("--- 6/6 每周更新时间 ---")
+        try:
+            from sync_airtimes import (
+                fetch_bili_slots,
+                fetch_yuc_slots,
+                match_and_apply,
+                previous_season,
+            )
+        except ImportError:  # pragma: no cover
+            from db.sync_airtimes import (
+                fetch_bili_slots,
+                fetch_yuc_slots,
+                match_and_apply,
+                previous_season,
+            )
+
+        # 上季也要抓：跨季连载的番（24 集分两季播）时间表还挂在上一季的页面里
+        slots: list = []
+        loaders = [("B站", fetch_bili_slots)]
+        for season in (target_season, previous_season(target_season)):
+            loaders.append((f"yuc {season}", lambda s=season: fetch_yuc_slots(s)))
+        for label, loader in loaders:
+            try:
+                got = loader()
+            except Exception as exc:  # noqa: BLE001 - 上游抽风不该拖垮整轮
+                say(f"    {label} 时间表失败：{type(exc).__name__}: {exc}")
+                continue
+            slots.extend(got)
+            say(f"    {label} {len(got)} 条")
+        if slots:
+            try:
+                air_stat = match_and_apply(slots, dry_run=False)
+            except Exception as exc:  # noqa: BLE001
+                stat["airtime_stat"] = {"error": f"{type(exc).__name__}: {exc}"}
+                say(f"    写入失败：{type(exc).__name__}: {exc}")
+            else:
+                stat["airtime_stat"] = air_stat
+                say(f"    匹配 {air_stat['matched']} 部，写入 {air_stat['updated']} 部")
+
     mark_ran(day)
     say(f"[完成] {day} 番剧数据已更新")
     return stat
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="每日番剧数据更新（当季补番 + 集数 + 封面 + hero 大图）")
+    parser = argparse.ArgumentParser(description="每日番剧数据更新（当季补番 + 集数 + 封面 + hero 大图 + 缩略图）")
     parser.add_argument("--season", help="指定季度，如 2026Q4；默认按当前季度")
     parser.add_argument("--skip-season", action="store_true", help="不拉当季新番")
     parser.add_argument("--skip-episodes", action="store_true", help="不更新集数")
     parser.add_argument("--skip-covers", action="store_true", help="不下载封面")
     parser.add_argument("--skip-hero-covers", action="store_true", help="不下载首页 hero 高清图")
+    parser.add_argument("--skip-thumbs", action="store_true", help="不生成列表缩略图")
+    parser.add_argument("--skip-airtimes", action="store_true", help="不更新每周更新时间")
     parser.add_argument("--force", action="store_true", help="今天已跑过也重跑")
     parser.add_argument("--quiet", action="store_true", help="只输出错误")
     args = parser.parse_args()
@@ -173,6 +238,8 @@ def main() -> int:
         skip_episodes=args.skip_episodes,
         skip_covers=args.skip_covers,
         skip_hero_covers=args.skip_hero_covers,
+        skip_thumbs=args.skip_thumbs,
+        skip_airtimes=args.skip_airtimes,
         force=args.force,
         quiet=args.quiet,
     )

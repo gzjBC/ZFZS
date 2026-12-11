@@ -38,6 +38,23 @@ class SettingsPatchIn(_In):
     notify_enabled: bool | None = None
 
 
+class AiConfigIn(_In):
+    """api_key 留空（None）表示沿用已存的 Key；clear_key=True 表示清空。"""
+
+    provider: str = "deepseek"
+    base_url: str = ""
+    model: str = ""
+    api_key: str | None = None
+    clear_key: bool = False
+
+
+class AiConfigTestIn(_In):
+    provider: str | None = None
+    base_url: str = ""
+    model: str = ""
+    api_key: str | None = None
+
+
 class TrackCreateIn(_In):
     anime_id: int | None = None
     status: str | None = "wanted"

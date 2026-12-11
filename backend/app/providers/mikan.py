@@ -6,7 +6,7 @@ import re
 import xml.etree.ElementTree as ET
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 import httpx
 
@@ -40,6 +40,14 @@ def source_id(value: str) -> int:
 
 def page_url(mikan_id: int) -> str:
     return f"{settings.mikan_base_url.rstrip('/')}/Home/Bangumi/{mikan_id}"
+
+
+def feed_url(mikan_id: int) -> str:
+    return f"{settings.mikan_base_url.rstrip('/')}/RSS/Bangumi?bangumiId={mikan_id}"
+
+
+def search_url(title: str) -> str:
+    return f"{settings.mikan_base_url.rstrip('/')}/Home/Search?{urlencode({'searchstr': title})}"
 
 
 def _published(value: str) -> str | None:

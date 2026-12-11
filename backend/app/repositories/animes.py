@@ -14,7 +14,7 @@ from sqlalchemy import Select, distinct, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.timeutil import current_quarter, local_today, quarter_end, quarter_start
-from app.models.entities import Anime, AnimeTag, Tag, UserTrack
+from app.models.entities import Anime, AnimeExternalId, AnimeTag, Tag, UserTrack
 
 SORT_BROADCAST = "broadcast_desc"
 
@@ -27,6 +27,26 @@ _NOISE_TAG = re.compile(r"^(\d{4}|[A-Za-z0-9\-.+\s]+$)")
 _BLOCKED_TAG_NAMES = {
     "TV", "剧场版", "OVA", "动画电影", "WEB", "真人版",
     "新海誠", "新海诚", "芳文社",
+    # 全量收录 1.9 万部后 Bangumi 的 tag 噪声会成倍放大，下面几类明确不是"作品类型"
+    "短片", "泡面番", "动态漫", "PV", "CM", "MV", "广播剧", "有声漫画",
+    "欧美", "中国", "日本", "美国", "韩国", "法国", "英国", "德国", "国产",
+    "3D", "2D", "定格动画", "水墨", "黑白",
+    "童年", "怀旧", "完结", "连载中", "新番", "老番", "剧场版动画",
+    "百合向", "女性向", "男性向", "成人向", "一般向",
+}
+# 「类型」筛选项改成白名单：只放真正的题材 / 风格 / 来源词。
+# 黑名单永远追不上 Bangumi 的 tag 长尾（1.9 万部跑出来 1.1 万个 tag，
+# 其中大量是地区、年代、媒介、制作公司），白名单才能保证筛选条干净。
+_TYPE_VOCAB = {
+    # 题材
+    "奇幻", "科幻", "战斗", "冒险", "悬疑", "推理", "恋爱", "日常", "搞笑",
+    "校园", "青春", "历史", "剧情", "公路片", "音乐", "偶像", "运动", "机甲",
+    "美食", "萌系", "后宫", "猎奇", "恐怖", "惊悚", "犯罪", "职场", "军事",
+    "战争", "童话", "亲子", "教育", "武侠", "仙侠", "玄幻", "灵异", "悬疑推理",
+    # 风格
+    "热血", "治愈", "百合", "轻百合", "致郁", "沙雕", "温情", "黑暗", "群像",
+    # 来源
+    "漫画改", "漫改", "原创", "轻小说改", "游戏改", "小说改", "影视改",
 }
 SORT_HOT = "hot"
 SORT_SCORE = "score"
@@ -40,6 +60,12 @@ _SEASON_SKIP_TITLE_WORDS = (
 
 def get(db: Session, anime_id: int) -> Anime | None:
     return db.get(Anime, anime_id)
+
+
+def bangumi_id(db: Session, anime_id: int) -> str | None:
+    return db.scalar(select(AnimeExternalId.external_id).where(
+        AnimeExternalId.anime_id == anime_id, AnimeExternalId.provider == "bangumi"
+    ))
 
 
 def get_available(db: Session, anime_id: int) -> Anime | None:
@@ -105,6 +131,7 @@ def _base_list_stmt(
     single_tag: str | None = None,
     year: int | None = None,
     status: str | None = None,
+    formats: list[str] | None = None,
 ) -> Select:
     stmt = select(Anime).where(Anime.is_available == 1)
     if q:
@@ -120,6 +147,9 @@ def _base_list_stmt(
         stmt = stmt.where(Anime.broadcast_year == year)
     if status:
         stmt = stmt.where(Anime.status == status)
+    if formats:
+        # 作品形态（tv / movie / ova），全量收录后短片与 OVA 太多，需要独立维度过滤
+        stmt = stmt.where(Anime.type.in_(formats))
     return stmt
 
 
@@ -144,12 +174,15 @@ def list_animes(
     single_tag: str | None = None,
     year: int | None = None,
     status: str | None = None,
+    formats: list[str] | None = None,
     sort: str = SORT_BROADCAST,
     page: int = 1,
     page_size: int = 20,
 ) -> tuple[list[Anime], int, dict[int, int]]:
     """返回 (当页番剧, 总数, 当页热门数)。"""
-    base = _base_list_stmt(q=q, tag_names=tag_names, single_tag=single_tag, year=year, status=status)
+    base = _base_list_stmt(
+        q=q, tag_names=tag_names, single_tag=single_tag, year=year, status=status, formats=formats
+    )
     total = int(db.scalar(select(func.count()).select_from(base.subquery())) or 0)
 
     hot: dict[int, int] = {}
@@ -171,6 +204,8 @@ def list_animes(
             stmt = stmt.where(Anime.broadcast_year == year)
         if status:
             stmt = stmt.where(Anime.status == status)
+        if formats:
+            stmt = stmt.where(Anime.type.in_(formats))
         stmt = stmt.order_by(func.coalesce(hot_sub.c.hot_count, 0).desc(), Anime.id.desc())
         rows = db.execute(stmt.offset((page - 1) * page_size).limit(page_size)).all()
         items = [row[0] for row in rows]
@@ -193,10 +228,17 @@ def list_by_season(
     page: int = 1,
     page_size: int = 20,
     hide_stalled: bool = True,
+    formats: list[str] | None = None,
 ) -> tuple[list[Anime], int]:
     cond = [Anime.season == season, Anime.broadcast_start_date.is_not(None), Anime.is_available == 1]
     if hide_stalled:
         cond.append(Anime.status != "stalled")
+    if formats:
+        # 「新番」是给人当追番清单看的：全量收录后当季会混进大量 OVA / PV / 短片，
+        # 只留 TV 与剧场版，否则一季两百多部里一半是没人追的短片。
+        cond.append(Anime.type.in_(formats))
+    for word in _SEASON_SKIP_TITLE_WORDS:
+        cond.append(Anime.title.not_like(f"%{word}%"))
     total = int(db.scalar(select(func.count(Anime.id)).where(*cond)) or 0)
     stmt = (
         select(Anime)
@@ -211,7 +253,13 @@ def list_by_season(
 def season_options(db: Session) -> list[tuple[str, int]]:
     rows = db.execute(
         select(Anime.season, func.count(Anime.id))
-        .where(Anime.season.is_not(None), Anime.broadcast_start_date.is_not(None), Anime.is_available == 1)
+        .where(
+            Anime.season.is_not(None),
+            Anime.broadcast_start_date.is_not(None),
+            Anime.is_available == 1,
+            # 与 list_by_season 同口径，否则季度下拉的部数和列表对不上
+            Anime.type.in_(["tv", "movie"]),
+        )
         .group_by(Anime.season)
         .order_by(Anime.season.desc())
     ).all()
@@ -238,15 +286,23 @@ def filter_options(db: Session) -> dict[str, list[tuple]]:
         .group_by(Tag.id, Tag.name)
         .order_by(func.count(AnimeTag.anime_id).desc(), Tag.id.asc())
     ).all()
+    formats = db.execute(
+        select(Anime.type, func.count(Anime.id))
+        .where(Anime.is_available == 1)
+        .group_by(Anime.type)
+    ).all()
     return {
         "years": [(int(y), int(c)) for y, c in years],
         "statuses": [(str(s), int(c)) for s, c in statuses],
+        "formats": [(str(f), int(c)) for f, c in formats],
         "tags": [
             (int(i), str(n), int(c))
             for i, n, c in tags
-            # 只留"作品类型"标签：第三方同步会把年份、制作公司、导演等一起塞进 tags，
-            # 这些作为筛选项没有意义（如 "2023年10月"、"MAPPA"、"TV"）。
+            # 只留"作品类型"标签：第三方同步会把年份、制作公司、导演、地区、媒介
+            # 一起塞进 tags（如 "2023年10月"、"MAPPA"、"TV"、"欧美"）。
+            # 黑白名单叠加：白名单保证留下的是真类型词，黑名单挡住已知高频噪声。
             if int(c) >= 2
+            and str(n) in _TYPE_VOCAB
             and not _NOISE_TAG.match(str(n))
             and str(n) not in _BLOCKED_TAG_NAMES
         ],

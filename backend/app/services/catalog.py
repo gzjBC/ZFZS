@@ -22,6 +22,10 @@ STATUS_LABELS = {
     "completed": "已完结",
     "stalled": "停更",
 }
+# 作品形态：库里 animes.type 的取值域，另有前端展示用中文名
+VALID_FORMAT = {"tv", "movie", "ova"}
+FORMAT_LABELS = {"tv": "TV", "movie": "剧场版", "ova": "OVA/短片"}
+FORMAT_ORDER = ["tv", "movie", "ova"]
 
 
 def _normalize_page(page: int, page_size: int) -> tuple[int, int]:
@@ -63,7 +67,12 @@ def season_page(
     # 当季默认视图隐藏 stalled；历史季正常返回
     hide_stalled = season == current_quarter()
     items, total = animes_repo.list_by_season(
-        db, season, page=page, page_size=page_size, hide_stalled=hide_stalled
+        db,
+        season,
+        page=page,
+        page_size=page_size,
+        hide_stalled=hide_stalled,
+        formats=["tv", "movie"],
     )
     track_map, tags, hot = _with_tracks(db, user_id, items)
     return {
@@ -98,6 +107,7 @@ def list_animes(
     tag: str | None = None,
     year: int | None = None,
     status: str | None = None,
+    formats: str | None = None,
     sort: str | None = None,
     page: int = 1,
     page_size: int = 20,
@@ -113,6 +123,16 @@ def list_animes(
         if name and name not in type_names:
             type_names.append(name)
     tag_name = (tag or "").strip() or None
+
+    format_names: list[str] = []
+    for piece in str(formats or "").split(","):
+        name = piece.strip().lower()
+        if not name:
+            continue
+        if name not in VALID_FORMAT:
+            raise errors.invalid("作品形态不合法")
+        if name not in format_names:
+            format_names.append(name)
 
     if status and status not in VALID_STATUS:
         raise errors.invalid("番剧状态不合法")
@@ -132,6 +152,7 @@ def list_animes(
         single_tag=tag_name,
         year=year,
         status=status,
+        formats=format_names or None,
         sort=sort_key,
         page=page,
         page_size=page_size,
@@ -173,11 +194,17 @@ def detail(db: Session, anime_id: int, user_id: int | None = None) -> dict:
 
 def filters(db: Session) -> dict:
     options = animes_repo.filter_options(db)
+    counts = {f: c for f, c in options["formats"]}
     return {
         "years": [{"value": y, "label": str(y), "count": c} for y, c in options["years"]],
         "statuses": [
             {"value": s, "label": STATUS_LABELS.get(s, s), "count": c}
             for s, c in options["statuses"]
+        ],
+        "formats": [
+            {"value": f, "label": FORMAT_LABELS[f], "count": counts.get(f, 0)}
+            for f in FORMAT_ORDER
+            if counts.get(f)
         ],
         "tags": [{"id": i, "name": n, "count": c} for i, n, c in options["tags"]],
     }

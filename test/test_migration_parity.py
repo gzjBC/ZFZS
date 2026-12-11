@@ -83,9 +83,11 @@ def test_migration_matches_schema_sql():
         assert f1 == f2, "外键不一致"
         assert d1 == d2, "建表语句不一致：schema.sql 改了但迁移没跟上"
         # 基线随 schema 演进更新：0002_media 加入 media_sources / media_episodes /
-        # media_progress 三张表（12→15 表、20→23 索引）。加表/加索引时这里要跟着改，
+        # media_progress 三张表（12→15 表、20→23 索引）；0003_user_ai 加入
+        # user_ai_configs（15→16 表，不带新索引）；0004_auth_sessions 加入
+        # auth_sessions 与会话索引（16→17 表、23→24 索引）。加表/加索引时这里要跟着改，
         # 否则说明 schema.sql 与迁移被别人单边改动了。
-        assert len(t1) == 15 and len(i1) == 23, f"基线应为 15 表 / 23 索引，实际 {len(t1)} / {len(i1)}"
+        assert len(t1) == 17 and len(i1) == 24, f"基线应为 17 表 / 24 索引，实际 {len(t1)} / {len(i1)}"
     finally:
         import shutil
 

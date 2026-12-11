@@ -53,6 +53,7 @@ def list_animes(
     tag: str | None = Query(default=None),
     year: int | None = Query(default=None),
     status: str | None = Query(default=None),
+    format: str | None = Query(default=None),  # 作品形态多选：tv,movie,ova
     sort: str | None = Query(default=None),
     page: int = Query(default=1),
     page_size: int = Query(default=20),
@@ -67,6 +68,7 @@ def list_animes(
             tag=tag,
             year=year,
             status=status,
+            formats=format,
             sort=sort,
             page=page,
             page_size=page_size,

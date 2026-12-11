@@ -25,6 +25,10 @@ backend/
 │   ├── init_db.py            # 按 schema.sql 建库
 │   ├── verify_db.py          # 70 项结构与索引校验
 │   ├── seed_data.py          # 示例数据（27 部番剧 + 标签 + 热门快照）
+│   ├── import_history.py     # 全量收录 2000 年至今（Bangumi 列表翻页，可中断续跑）
+│   ├── download_covers.py    # 封面本地化（多线程，幂等）
+│   ├── make_thumbs.py        # 240px 缩略图
+│   ├── sync_airtimes.py      # 每周更新时间（B站 + yuc.wiki 双源）
 │   └── smoke_check.py        # 真实库副本主流程自检
 ├── tests/                    # 83 个用例（services 层 + 路由契约）
 ├── star_dream.db             # SQLite 库文件
@@ -71,13 +75,18 @@ uv run uvicorn app.main:app --reload --port 8000
 
 ## 三之一、每日自动更新
 
-一次更新做四件事，实现在 `db/daily_update.py` 的 `run_daily_update()`：
+一次更新做六件事，实现在 `db/daily_update.py` 的 `run_daily_update()`：
 
 1. **按当前季度补番**：走 `sync_season()` 调 Bangumi 季度检索，把当季新番 upsert 进库
 2. **刷新集数**：`run_sync(job_type="incremental", statuses=("airing",))`
 3. **封面本地化**：新番封面下到 `static/covers/` 并改写 `cover_url`
 4. **首页 hero 高清图**：`db/fetch_hero_covers.py` 按 subject 详情重取原图（约 1400px），
    压到宽 1200 存 `static/covers/large/`。列表卡片用 400px 够，hero 要铺 900px 宽，400px 拉上去会糊
+5. **列表缩略图**：`db/make_thumbs.py` 把 400px 压成 240px / q78 存 `static/covers/thumb/`
+6. **每周更新时间**：`db/sync_airtimes.py` 抓 B站番剧时间表 + yuc.wiki（当季与上季），
+   按标题匹配写入 `animes.broadcast_time`（北京时间 `HH:MM`），首页周分栏据此显示「下午1:00 更新」。
+   匹配成功时会用源里的星期一并覆盖 `broadcast_weekday`，保证分栏位置和显示时间一致；
+   抓不到的番（多为欧美动画、特别企划）保持 null，前端只显示集数
 
 三种触发方式共用同一实现：
 
@@ -85,7 +94,7 @@ uv run uvicorn app.main:app --reload --port 8000
 | --- | --- |
 | 后端内置调度 | 服务常开时，每天到 `DAILY_SYNC_AT` 自动跑（`app/services/maintenance.py`）；当天错过会在下一轮补跑 |
 | Windows 计划任务 | `ZFJB Daily Anime Sync`，每天 **04:10** 跑 `db/daily_update.bat`，服务没开也能更新 |
-| 手动补跑 | `python db/daily_update.py --force`（`--skip-season` / `--skip-episodes` / `--skip-covers` / `--skip-hero-covers` 可分段） |
+| 手动补跑 | `python db/daily_update.py --force`（`--skip-season` / `--skip-episodes` / `--skip-covers` / `--skip-hero-covers` / `--skip-thumbs` / `--skip-airtimes` 可分段） |
 
 去重靠标记文件 `backend/.cache/daily_update.date`（记当天日期）：两条自动线撞车时，后跑的那条直接跳过当天。
 计划任务日志在 `backend/logs/daily_update.log`。改时间点：内置改 `.env` 的 `DAILY_SYNC_AT`，计划任务改
@@ -116,10 +125,13 @@ uv run uvicorn app.main:app --reload --port 8000
 ```bash
 python db/verify_db.py         # 库结构 70 项
 python db/smoke_check.py       # 复制库跑 28 步主流程（不动原库）
-python db/verify_migration.py  # 当前迁移 == schema.sql（15 表 / 23 索引 / 17 外键）
+python db/verify_migration.py  # 当前迁移 == schema.sql（17 表 / 24 索引 / 19 外键）
 python db/check_bangumi.py --search 芙莉莲   # Bangumi 连通性（只读，验证 token）
-python -m pytest tests -q      # 121 个用例
+python -m pytest tests -q      # backend 单测
 ```
+
+根目录 `test/` 还有一层 HTTP 验收（`cd ..; python -m pytest test -q`，当前 **185 例**），
+跑之前要 `PYTHONPATH=<项目>\backend`。
 
 ## 四之二、数据库迁移（Alembic）
 
@@ -144,13 +156,24 @@ python db/migrate.py revision --autogenerate -m "add xxx"   # 改表后追加版
 
 1. 新库或已有 Alembic 版本的库运行 `uv run python db/migrate.py upgrade head`。如果库由旧版 `init_db.py` 建立，且 `current` 没有版本、库里仍是原始 12 表，先备份 SQLite 库，再运行 `uv run python db/migrate.py stamp 0001_initial`，随后升级到 `head`。如已通过新版建表脚本生成全部 15 张表，核对结构后使用 `stamp 0002_media`。
 2. 在 `.env` 配置 `MEDIA_ROOT` 和 `MEDIA_OWNER_USER_ID`，然后重启服务。为媒体使用后端可读取的独立绝对目录，例如 `D:/Anime`，位于公开静态资源目录之外。登录目标账号后可在 `/api/v1/me` 读取 `data.user.id`。留空时功能关闭。
-3. 从追番助手打开番剧详情，在「下载资源」绑定对应的公开蜜柑计划番剧页、RSS 或番剧编号。项目只读取订阅和展示种子链接。链接交给你使用的下载器处理。
+3. 打开番剧详情，「下载资源」会自动查找蜜柑计划并绑定可核验的来源。有多个候选时可选择，也可以手动填写公开番剧页、RSS 或番剧编号。链接交给你使用的下载器处理。
 4. 下载器使用单独的临时目录，把完成的 MP4 移入媒体目录。例子为 `番剧名/番剧名 S01E01.mp4`。如果有外挂字幕，使用同目录下的 `番剧名 S01E01.vtt`。在「本地入库」扫描并确认集数后即可播放。文件被移动或替换时重新扫描确认。
 
 `MIKAN_BASE_URL` 默认使用 `https://mikanani.me`。`MIKAN_TIMEOUT` 默认 6 秒，`MIKAN_CACHE_SECONDS` 默认 900 秒。来源失败时保留最近成功列表。
 
 ## 五、实现口径要点
 
+- **会话是双凭证 + 网关续签**：登录下发 `zf_at`（access，**30 分钟**）与 `zf_rt`（refresh，**7 天**）。
+  每次请求先验 access；验不过就拿 refresh 去 `auth_sessions` 查（库里只存 sha256），
+  通过后**签一个新的 access 写回 Cookie，本次请求照常成功**——前端不需要处理「过期」这件事。
+  两个都失效才 `401 + 1100`。refresh **不轮换**（并发续签会互相作废），按 7 天绝对过期；
+  吊销靠 `POST /auth/logout`（当前设备）、`POST /auth/logout-all`、改密码（`credential_version + 1`）。
+  旧的单 token `zf_token` 仍能识别，登录后自动清掉。
+- **重启不掉登录**：签名密钥必须跨重启固定。`.env` 里设了 `SECRET_KEY` 就直接用（当前已设）；
+  没设时自动生成 `backend/.cache/secret.key`（首次沿用旧默认值，因为 `user_ai_configs.api_key_enc`
+  的 Fernet key 由它派生，换值会让已存密文解不开）。密钥和 refresh 记录都不随进程消失，
+  所以重启 uvicorn 后原来的 Cookie 直接还能用。**上云前把 `SECRET_KEY` 换成随机值**，
+  换后已存的 AI Key 需要用户重填。
 - **追番状态机**：`wanted ↔ watching`、`wanted/watching/dropped → …`、`completed ↔ watching`；
   合法迁移表见 `services/tracks.py`，非法迁移返回 `1003`（HTTP 200），`version` 不匹配返回 `409 + 1003`。
 - **新增追番**只接受 `wanted` / `watching`；`completed` 必须由 `watching` 迁移而来。
@@ -184,13 +207,31 @@ python db/migrate.py revision --autogenerate -m "add xxx"   # 改表后追加版
   去掉 `--search` 则探测库里可同步番剧的真实集数，加 `--apply` 才会写库。
 - **链路贯通性**：抓取异常落 `sync_jobs(status=failed)` 而不是甩 500；离线验证见
   `test/test_bangumi_provider_api.py`（`httpx.MockTransport`，本机无需联网）。
+- **全量收录历史番（`db/import_history.py`）**：`incremental` / `full` 只覆盖当季与关键词命中的番，
+  要补齐 2000 年至今的整个库得跑它。口径是 `GET /v0/subjects?type=2&limit=100&offset=N` 翻页
+  （**唯一支持真翻页的接口**；`POST /search/subjects` 单次硬上限 10 条且忽略 offset，慢 6 倍，不要再用），
+  全库 33439 部 / 335 页，4 并发约 11 分钟；按 `air_date` 过滤出 19144 部（2000-01-01 ~ 今天，默认排除 nsfw）。
+  ```bash
+  python db/import_history.py --dry-run            # 只看计划
+  python db/import_history.py --workers 4          # 真跑（可中断，重跑自动续）
+  python db/import_history.py --from-year 2015     # 只补某段
+  ```
+  - 进度记在 `.cache/import_history.json` 的 `done_offsets`，中断重跑只补没抓的页；
+  - 抓完先落盘 `.cache/import_history_rows.json`，**入库失败重跑直接读缓存不重抓**（跑完自动删）；
+  - 单页 4 次重试（代理 SSL 抖动常见），失败页记入下一轮补，整轮仍以 exit 1 结束提示重跑；
+  - 单条脏数据只跳过自己（打印前 20 条），不会让整轮抛栈；
+  - 开播超过 400 天的历史番统一按完结处理，否则周更推算会把 2000 年的番算成上万集。
 - **封面图必须本地化**：图床 `lain.bgm.tv` 国内直连超时，且对非浏览器 UA 直接返回 `403`
   （实测 urllib 默认 UA 与项目 UA 都可能被拦）。`db/download_covers.py` 固定用桌面 Chrome UA、
   经 `BANGUMI_PROXY` 取 `r/400` 缩略图（约 40KB/张），存到 `backend/static/covers/<id>.jpg`
   并把 `cover_url` 改写成该相对路径，前端按 `/static/covers/*.jpg` 引用。
   `db/sync_season.py` 写库后会**自动**调用它（`--skip-covers` 可关），所以新同步的番不会出现黑卡片。
-  手动补齐：`python db/download_covers.py`（先 `--dry-run` 看数量，`--force` 重下，`--size 0` 取原图）。
+  手动补齐：`python db/download_covers.py`（先 `--dry-run` 看数量，`--force` 重下，`--size 0` 取原图，
+  `--workers 12` 调并发，默认 8）。
   幂等：文件已存在的只改路径，不重复下载。
+  全量收录 1.9 万部后待下载量到万级，脚本已从串行改多线程：worker 只做「下载 + 落盘」，
+  `cover_url` 改写统一回主线程批量 commit（Session 不跨线程）。实测 12 线程约 4–8 张/秒、零失败，
+  中途 Ctrl+C 后重跑会跳过已落盘的图。
 - **同步不得覆盖已本地化的封面**：上游每次都会返回 `lain.bgm.tv` 的外网地址，`run_sync`
   照单全收会把 `/static/covers/<id>.jpg` 打回外网，前端又是一片黑卡片。`app/services/sync.py`
   的 `_has_local_cover()` 在本地已有图时跳过 `cover_url` 覆盖（用例见 `test_sync_chain_api.py`）。
@@ -198,6 +239,14 @@ python db/migrate.py revision --autogenerate -m "add xxx"   # 改表后追加版
   `db/fetch_hero_covers.py` 按 Bangumi subject 详情重取原图（实测 1414×2000），压到宽 1200
   存 `static/covers/large/<id>.jpg`；前端 hero 优先用 large，`onerror` 回退普通封面。
   已接入每日更新；手动跑 `python db/fetch_hero_covers.py --top 8`。
+- **列表用 240px 缩略图 + HTTP 强缓存**：列表卡只显示 100~310px，拿 400px 原图（约 49KB/张）
+  填格子，一屏几十张就多传上兆流量。`db/make_thumbs.py` 把封面压成 240px（quality 78、渐进式）
+  存 `static/covers/thumb/<id>.jpg`（约 21KB/张），按 mtime 增量生成、单张坏图只告警。
+  前端 `fromAnimeDTO` 给出 `coverThumb`，各处 `<img>` 用 `coverThumb || cover` 并加
+  `loading="lazy" decoding="async"`；详情大图与 hero 仍用原图/高清图。
+  配套 `main.py` 的 `CachedStaticFiles` 给 `/static` 打 7 天、`/assets` 打 30 天强缓存，
+  `index.html` 保持 `no-cache` 以便改版即时生效。实测：首屏 38 张从 1.9MB 降到 865KB，
+  二次进入 **0 请求 / 24ms**。已作为每日更新第 5 步；手动跑 `python db/make_thumbs.py [--force]`。
 
 ## 六、已知环境限制
 

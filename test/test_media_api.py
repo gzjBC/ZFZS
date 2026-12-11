@@ -9,8 +9,8 @@ import anyio.to_thread
 import httpx
 import pytest
 from app.core.config import settings
-from app.providers import mikan
-from conftest import TEST_DB, Client, create_anime, new_user
+from app.providers import mikan, mikan_search
+from conftest import TEST_DB, Client, _upsert_with_tags, create_anime, new_user
 
 
 def _mp4_bytes() -> bytes:
@@ -174,3 +174,51 @@ def test_mikan_versions_collection_and_cached_degradation(library, monkeypatch):
     fallback = c.ok("GET", prefix + "/resources")
     assert fallback["status"] == "stale" and fallback["items"] == ready["items"]
     assert c.ok("GET", prefix)["episodes"][0]["available"]
+
+
+def test_discover_binds_exact_external_id_among_seasons(library, monkeypatch):
+    c, _, _ = library
+    anime_id = _upsert_with_tags(
+        {"title": "示例动画", "status": "airing", "broadcast_start_date": "2023-09-29"}, [], "400602"
+    )
+
+    def page(path, _limit, _params=None):
+        if path == "/Home/Search":
+            return """<a href="/Home/Bangumi/3821">示例动画 第二季</a>
+                <a href="/Home/Bangumi/3141">示例动画</a>"""
+        external = "400602" if path.endswith("3141") else "515759"
+        return f'<p>Bangumi番组计划链接：<br /><a href="https://bgm.tv/subject/{external}">Bangumi</a></p>'
+
+    monkeypatch.setattr(mikan_search, "_prefix", page)
+    prefix = _prefix(anime_id) + "/source"
+    matched = c.ok("POST", prefix + "/discover")
+    assert matched["status"] == "matched" and matched["mikan_id"] == 3141
+    c.ok("PUT", prefix, json={"source": "4132"})
+    bound = c.ok("POST", prefix + "/discover")
+    assert bound["status"] == "bound" and bound["mikan_id"] == 4132
+
+
+def test_discover_checks_public_feed_for_old_detail_and_leaves_ambiguous_unbound(library, monkeypatch):
+    c, anime_id, _ = library
+    duplicate = '<a href="/Home/Bangumi/21">媒体测试作品</a>'
+    candidate = (
+        '<a href="/Home/Bangumi/12"><span data-src="/images/Bangumi/202612/cover.jpg"></span>媒体测试作品</a>'
+    )
+    search = candidate + duplicate
+
+    def page(path, _limit, _params=None):
+        if path == "/Home/Search":
+            return search
+        if path == "/RSS/Bangumi":
+            return "<rss><channel><title>Mikan Project - 媒体测试作品</title></channel>"
+        raise httpx.ReadTimeout("fixture detail unavailable")
+
+    monkeypatch.setattr(mikan_search, "_prefix", page)
+    path = _prefix(anime_id) + "/source/discover"
+    choose = c.ok("POST", path)
+    assert choose["status"] == "choose"
+    assert {item["mikan_id"] for item in choose["candidates"]} == {12, 21}
+    assert c.ok("GET", _prefix(anime_id))["mikan_id"] is None
+    search = candidate
+    matched = c.ok("POST", path)
+    assert matched["status"] == "matched" and matched["mikan_id"] == 12

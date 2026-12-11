@@ -31,10 +31,15 @@ def test_season_page(client: Client, seeded):
 
 def test_filters(client: Client, seeded):
     data = client.ok("GET", "/api/v1/animes/filters")
-    assert set(data) == {"years", "statuses", "tags"}
-    assert data["years"] and data["statuses"] and data["tags"]
+    # formats（作品形态）在 v1.6 加入：全量收录后需要独立维度区分 TV / 剧场版 / OVA
+    assert set(data) == {"years", "statuses", "formats", "tags"}
+    assert data["years"] and data["statuses"] and data["tags"] and data["formats"]
     status_values = {item["value"] for item in data["statuses"]}
     assert {"airing", "completed", "upcoming"} <= status_values
+    format_values = {item["value"] for item in data["formats"]}
+    # 只断言「形状」：seeded 造了 tv 与 movie，ova 由别的用例补录，这里不假设一定存在
+    assert format_values <= {"tv", "movie", "ova"}
+    assert {"tv", "movie"} <= format_values
 
 
 def test_list_animes_and_query(client: Client, seeded):

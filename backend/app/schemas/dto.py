@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 from decimal import Decimal
+from pathlib import Path
 from typing import Any, Iterable
 
 from app.models.entities import Anime, Notification, User, UserTrack
@@ -17,6 +18,37 @@ def _score(value: Any) -> float | None:
     if isinstance(value, Decimal):
         return round(float(value), 1)
     return round(float(value), 1)
+
+
+_LARGE_COVER_IDS: set[int] | None = None
+
+
+def scan_large_covers(folder: Path) -> set[int]:
+    """扫一个目录，收集 `<数字>.jpg` 形式的 id。抽出来是为了能对临时目录做单测。"""
+    ids: set[int] = set()
+    if not folder.is_dir():
+        return ids
+    for item in folder.iterdir():
+        if item.suffix.lower() == ".jpg" and item.stem.isdigit():
+            ids.add(int(item.stem))
+    return ids
+
+
+def _large_cover_ids() -> set[int]:
+    """首页 hero 要铺到 900px 宽，只有少数番位补过高清封面（static/covers/large）。
+
+    目录扫一次缓存在进程内，避免每部番都 stat 文件系统。
+    """
+    global _LARGE_COVER_IDS
+    if _LARGE_COVER_IDS is None:
+        folder = Path(__file__).resolve().parents[2] / "static" / "covers" / "large"
+        _LARGE_COVER_IDS = scan_large_covers(folder)
+    return _LARGE_COVER_IDS
+
+
+def cover_large_url(anime_id: int) -> str | None:
+    """有高清图才给地址；没有就返回 None，让前端直接用普通封面，不再先 404 一次。"""
+    return f"/static/covers/large/{anime_id}.jpg" if anime_id in _large_cover_ids() else None
 
 
 def user_dto(user: User) -> dict[str, Any]:
@@ -34,12 +66,14 @@ def anime_brief(anime: Anime, tags: Iterable[str] | None = None) -> dict[str, An
         "title": anime.title,
         "title_orig": anime.title_orig,
         "cover_url": anime.cover_url,
+        "cover_large": cover_large_url(anime.id),
         "format": anime.type,
         "status": anime.status,
         "total_episodes": anime.total_episodes,
         "current_episodes": anime.current_episodes,
         "broadcast_start_date": anime.broadcast_start_date,
         "broadcast_weekday": anime.broadcast_weekday,
+        "broadcast_time": anime.broadcast_time,
         "score": _score(anime.score),
         "tags": list(tags or []),
     }
@@ -89,12 +123,14 @@ def anime_dto(
         "title": anime.title,
         "title_orig": anime.title_orig,
         "cover_url": anime.cover_url,
+        "cover_large": cover_large_url(anime.id),
         "format": anime.type,
         "status": anime.status,
         "broadcast_year": anime.broadcast_year,
         "broadcast_start_date": anime.broadcast_start_date,
         "season": anime.season,
         "broadcast_weekday": anime.broadcast_weekday,
+        "broadcast_time": anime.broadcast_time,
         "total_episodes": anime.total_episodes,
         "current_episodes": anime.current_episodes,
         "score": _score(anime.score),
@@ -159,5 +195,6 @@ def home_track_dto(track: UserTrack, anime: Anime) -> dict[str, Any]:
         "current_episodes": anime.current_episodes,
         "status": anime.status,
         "broadcast_weekday": anime.broadcast_weekday,
+        "broadcast_time": anime.broadcast_time,
         "episode_updated_at": anime.last_episode_change_at,
     }

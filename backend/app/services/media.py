@@ -17,12 +17,12 @@ from app.core.config import settings
 from app.core.timeutil import parse_iso, utc_now
 from app.models.entities import Anime
 from app.models.media import MediaEpisode
-from app.providers import mikan
+from app.providers import mikan, mikan_search
 from app.repositories import animes
 from app.repositories import media as repo
 from app.services import media_files
 from app.services.episode_numbers import identify
-from app.services.title_match import normalize
+from app.services.title_match import normalize, similarity
 
 
 def require_owner(user_id: int) -> None:
@@ -92,8 +92,73 @@ def bind_source(db: Session, user_id: int, anime_id: int, value: str) -> dict:
     return {"mikan_id": mikan_id, "page_url": mikan.page_url(mikan_id)}
 
 
+def discover_source(db: Session, user_id: int, anime_id: int) -> dict:
+    anime = _anime(db, anime_id)
+    source = repo.source(db, user_id, anime_id)
+    titles = list(dict.fromkeys(name for name in (anime.title_orig, anime.title) if name))
+    result = {
+        "candidates": [],
+        "search_url": mikan.search_url(anime.title),
+        "mikan_id": None,
+        "page_url": None,
+    }
+    if source is not None:
+        return {
+            **result,
+            "status": "bound",
+            "mikan_id": source.mikan_id,
+            "page_url": mikan.page_url(source.mikan_id),
+        }
+
+    bangumi_id = animes.bangumi_id(db, anime_id)
+    air_month = (anime.broadcast_start_date or "")[:7].replace("-", "")
+    db.commit()
+    try:
+        rows = mikan_search.search(titles)
+    except httpx.HTTPError:
+        return {**result, "status": "unavailable"}
+    if not rows:
+        return {**result, "status": "not_found"}
+
+    names = {normalize(name) for name in titles} - {""}
+    exact = [row for row in rows if normalize(row.title) in names]
+    ordered = sorted(rows, key=lambda row: max(similarity(name, row.title) for name in titles), reverse=True)
+    verified = mikan_search.verify_candidates(ordered[:5])
+    linked = [row for row in verified if bangumi_id and row.bangumi_id == bangumi_id]
+    selected = linked[0] if len(linked) == 1 else None
+    if not linked and len(exact) == 1 and air_month:
+        fallback = next((row for row in verified if row.mikan_id == exact[0].mikan_id), None)
+        if fallback and not fallback.bangumi_id and fallback.cover_month == air_month:
+            try:
+                if normalize(mikan_search.feed_title(fallback.mikan_id)) in names:
+                    selected = fallback
+            except httpx.HTTPError:
+                pass
+
+    if selected:
+        repo.bind_source(db, user_id, anime_id, selected.mikan_id, replace=False)
+        db.commit()
+        source = repo.source(db, user_id, anime_id)
+        if source is not None:
+            return {
+                **result,
+                "status": "matched" if source.mikan_id == selected.mikan_id else "bound",
+                "mikan_id": source.mikan_id,
+                "page_url": mikan.page_url(source.mikan_id),
+            }
+
+    return {
+        **result,
+        "status": "choose",
+        "candidates": [
+            {"mikan_id": row.mikan_id, "title": row.title, "page_url": mikan.page_url(row.mikan_id)}
+            for row in verified
+        ],
+    }
+
+
 def resources(db: Session, user_id: int, anime_id: int) -> dict:
-    _anime(db, anime_id)
+    anime = _anime(db, anime_id)
     source = repo.source(db, user_id, anime_id)
     if source is None:
         return {"status": "unbound", "items": [], "page_url": None, "fetched_at": None}
@@ -117,6 +182,8 @@ def resources(db: Session, user_id: int, anime_id: int) -> dict:
         "status": status,
         "items": json.loads(source.releases_json or "[]"),
         "page_url": mikan.page_url(source.mikan_id),
+        "rss_url": mikan.feed_url(source.mikan_id),
+        "search_url": mikan.search_url(anime.title),
         "fetched_at": source.fetched_at,
     }
 

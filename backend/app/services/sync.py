@@ -25,7 +25,7 @@ from app.services import notifications as notifications_service
 
 logger = logging.getLogger("app.sync")
 
-TEXT_FIELDS = {"title", "title_orig", "cover_url", "synopsis"}
+TEXT_FIELDS = {"title", "title_orig", "cover_url", "synopsis", "broadcast_time"}
 INT_FIELDS = {"broadcast_year", "broadcast_weekday", "total_episodes", "current_episodes"}
 DATE_FIELDS = {"broadcast_start_date"}
 FLOAT_FIELDS = {"score"}
@@ -121,6 +121,7 @@ def upsert_anime(
             broadcast_start_date=anime_data.get("broadcast_start_date"),
             season=anime_data.get("season"),
             broadcast_weekday=anime_data.get("broadcast_weekday"),
+            broadcast_time=anime_data.get("broadcast_time"),
             total_episodes=anime_data.get("total_episodes"),
             current_episodes=int(anime_data.get("current_episodes") or 0),
             last_episode_change_at=None,
@@ -185,8 +186,12 @@ def upsert_anime(
             if not clean:
                 continue
             tag = _next_tag(db, clean)
+            # 同一部番的标签列表里可能出现两个「看着不同、归一化后同一个」的名字
+            # （如 "奇幻" 与 " 奇幻 "、或 Bangumi 的重复 tag），
+            # _next_tag 会映射到同一个 tag_id，不去重就会撞 anime_tags 唯一约束。
             if tag.id in existing:
                 continue
+            existing.add(tag.id)
             db.add(AnimeTag(anime_id=anime.id, tag_id=tag.id, created_at=ts))
         db.flush()
 
