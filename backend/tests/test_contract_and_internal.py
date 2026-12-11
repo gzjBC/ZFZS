@@ -48,6 +48,7 @@ EXPECTED = {
     ("POST", "/api/v1/internal/sync/run"),
     ("GET", "/api/v1/media/animes/{anime_id}"),
     ("PUT", "/api/v1/media/animes/{anime_id}/source"),
+    ("POST", "/api/v1/media/animes/{anime_id}/source/discover"),
     ("GET", "/api/v1/media/animes/{anime_id}/resources"),
     ("GET", "/api/v1/media/animes/{anime_id}/candidates"),
     ("PUT", "/api/v1/media/animes/{anime_id}/episodes/{episode_no}"),

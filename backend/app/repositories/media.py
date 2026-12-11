@@ -16,11 +16,14 @@ def source(db: Session, user_id: int, anime_id: int) -> MediaSource | None:
     )
 
 
-def bind_source(db: Session, user_id: int, anime_id: int, mikan_id: int) -> None:
+def bind_source(db: Session, user_id: int, anime_id: int, mikan_id: int, *, replace: bool = True) -> None:
     now = now_iso()
     stmt = insert(MediaSource).values(
         user_id=user_id, anime_id=anime_id, mikan_id=mikan_id, created_at=now, updated_at=now
     )
+    if not replace:
+        db.execute(stmt.on_conflict_do_nothing(index_elements=["user_id", "anime_id"]))
+        return
     db.execute(
         stmt.on_conflict_do_update(
             index_elements=["user_id", "anime_id"],

@@ -35,6 +35,7 @@ from app.repositories import ai as ai_repo
 from app.repositories import animes as animes_repo
 from app.repositories import tracks as tracks_repo
 from app.schemas.dto import anime_dto
+from app.services import ai_providers
 
 logger = logging.getLogger("app.ai")
 
@@ -45,13 +46,22 @@ SCENE_SEARCH = "chat_search"
 _RETRYABLE_STATUS = {429, 500, 502, 503, 504}
 
 
-def is_enabled() -> bool:
-    return bool(settings.ai_enabled and settings.deepseek_api_key)
+def is_enabled(db: Session | None = None, user: User | None = None) -> bool:
+    """有「用户自己的 Key」或「全局 Key」任一可用即为启用。"""
+    if db is None:
+        return bool(settings.ai_enabled and settings.deepseek_api_key)
+    return ai_providers.resolve(db, user) is not None
 
 
-def _require_enabled() -> None:
-    if not is_enabled():
-        raise AppError(errors.AI_DISABLED, "该功能暂未开放", data={"enabled": False})
+def _require_enabled(db: Session, user: User | None) -> ai_providers.AIConfig:
+    cfg = ai_providers.resolve(db, user)
+    if cfg is None:
+        raise AppError(
+            errors.AI_DISABLED,
+            "还没有配置 AI 模型，请先填入自己的 API Key",
+            data={"enabled": False},
+        )
+    return cfg
 
 
 def input_hash(*parts: Any) -> str:
@@ -59,25 +69,26 @@ def input_hash(*parts: Any) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:32]
 
 
-def _call_model(messages: list[dict[str, str]]) -> tuple[str, dict[str, Any] | None, int]:
+def _call_model(
+    messages: list[dict[str, str]], cfg: ai_providers.AIConfig
+) -> tuple[str, dict[str, Any] | None, int]:
     """返回 (文本, usage, 耗时 ms)；失败抛 AppError。"""
-    url = f"{settings.deepseek_base_url.rstrip('/')}/chat/completions"
+    url = f"{cfg.base_url}/chat/completions"
     payload = {
-        "model": settings.deepseek_model,
+        "model": cfg.model,
         "messages": messages,
         "temperature": 0.3,
         "stream": False,
     }
-    headers = {
-        "Authorization": f"Bearer {settings.deepseek_api_key}",
-        "Content-Type": "application/json",
-    }
+    headers = {"Content-Type": "application/json"}
+    if cfg.api_key:
+        headers["Authorization"] = f"Bearer {cfg.api_key}"
     started = time.perf_counter()
     last_error: AppError | None = None
 
     for attempt in range(2):  # 首次 + 重试 1 次
         try:
-            with httpx.Client(timeout=settings.deepseek_timeout) as client:
+            with httpx.Client(timeout=cfg.timeout) as client:
                 resp = client.post(url, json=payload, headers=headers)
             if resp.status_code in _RETRYABLE_STATUS:
                 last_error = AppError(
@@ -121,9 +132,14 @@ def _tokens(usage: dict[str, Any] | None, key: str) -> int | None:
 
 
 def synopsis_summary(
-    db: Session, *, anime_id: int | None, force: bool = False, user_id: int | None = None
+    db: Session,
+    *,
+    anime_id: int | None,
+    force: bool = False,
+    user: User | None = None,
+    user_id: int | None = None,
 ) -> dict:
-    _require_enabled()
+    cfg = _require_enabled(db, user)
     if anime_id is None:
         raise errors.invalid("请选择番剧")
     anime = animes_repo.get(db, int(anime_id))
@@ -132,7 +148,8 @@ def synopsis_summary(
     if not anime.synopsis:
         raise AppError(errors.AI_FAILED, "该番剧暂无可摘要的简介")
 
-    digest = input_hash(anime.id, anime.synopsis)
+    # 模型也进 hash：换了服务商/模型就不会复用上一家的输出
+    digest = input_hash(cfg.provider, cfg.model, anime.id, anime.synopsis)
     if not force:
         cached = ai_repo.find_cached(
             db, scene=SCENE_SUMMARY, prompt_version=PROMPT_VERSION, input_hash=digest
@@ -146,15 +163,13 @@ def synopsis_summary(
             }
 
     prompt = SYNOPSIS_SUMMARY.format(title=anime.title, synopsis=anime.synopsis[:2000])
-    text, usage, latency = _call_model(
-        [{"role": "user", "content": prompt}]
-    )
+    text, usage, latency = _call_model([{"role": "user", "content": prompt}], cfg)
     ai_repo.record(
         db,
         scene=SCENE_SUMMARY,
         prompt_version=PROMPT_VERSION,
         input_hash=digest,
-        model=settings.deepseek_model,
+        model=cfg.model,
         status="success",
         result_text=text,
         user_id=user_id,
@@ -167,7 +182,7 @@ def synopsis_summary(
         "anime_id": anime.id,
         "summary": text,
         "cached": False,
-        "model": settings.deepseek_model,
+        "model": cfg.model,
     }
 
 
@@ -178,7 +193,7 @@ def recommend_reason(
     anime_id: int | None,
     seed_track_id: int | None = None,
 ) -> dict:
-    _require_enabled()
+    cfg = _require_enabled(db, user)
     if anime_id is None:
         raise errors.invalid("请选择番剧")
     target = animes_repo.get(db, int(anime_id))
@@ -202,7 +217,7 @@ def recommend_reason(
         raise errors.not_found("番剧不存在")
 
     tags = animes_repo.tags_map(db, [target.id]).get(target.id, [])
-    digest = input_hash(seed_anime.id, target.id, ",".join(tags))
+    digest = input_hash(cfg.provider, cfg.model, seed_anime.id, target.id, ",".join(tags))
     cached = ai_repo.find_cached(
         db, scene=SCENE_REASON, prompt_version=PROMPT_VERSION, input_hash=digest
     )
@@ -216,13 +231,13 @@ def recommend_reason(
             synopsis=(target.synopsis or "")[:1000],
             tags="、".join(tags) or "无",
         )
-        reason, usage, latency = _call_model([{"role": "user", "content": prompt}])
+        reason, usage, latency = _call_model([{"role": "user", "content": prompt}], cfg)
         ai_repo.record(
             db,
             scene=SCENE_REASON,
             prompt_version=PROMPT_VERSION,
             input_hash=digest,
-            model=settings.deepseek_model,
+            model=cfg.model,
             status="success",
             result_text=reason,
             user_id=user.id,
@@ -270,15 +285,16 @@ def chat_search(
     query: str,
     page: int = 1,
     page_size: int = 20,
+    user: User | None = None,
     user_id: int | None = None,
 ) -> dict:
-    _require_enabled()
+    cfg = _require_enabled(db, user)
     query = (query or "").strip()
     if not query:
         raise errors.invalid("请输入想要找的番剧")
 
     tag_names = [name for _, name, _ in animes_repo.filter_options(db)["tags"]]
-    digest = input_hash(query, ",".join(tag_names[:60]))
+    digest = input_hash(cfg.provider, cfg.model, query, ",".join(tag_names[:60]))
     cached = ai_repo.find_cached(
         db, scene=SCENE_SEARCH, prompt_version=PROMPT_VERSION, input_hash=digest
     )
@@ -290,14 +306,14 @@ def chat_search(
         prompt = SEARCH_INTERPRET.format(
             tag_names="、".join(tag_names[:60]) or "无", query=query
         )
-        text, usage, latency = _call_model([{"role": "user", "content": prompt}])
+        text, usage, latency = _call_model([{"role": "user", "content": prompt}], cfg)
         interpreted = _parse_interpretation(text)
         ai_repo.record(
             db,
             scene=SCENE_SEARCH,
             prompt_version=PROMPT_VERSION,
             input_hash=digest,
-            model=settings.deepseek_model,
+            model=cfg.model,
             status="success" if interpreted else "failed",
             result_text=text,
             error_code=None if interpreted else str(errors.AI_UNPARSABLE),
@@ -453,7 +469,7 @@ def taste_recommend(
     page 用于「换一批」：在候选池里往后轮换起点，换批时换的是番而不只是文案。
     模型只负责写文字，推荐哪几部由数据库查询决定（与 SEARCH_INTERPRET 同一原则）。
     """
-    _require_enabled()
+    cfg = _require_enabled(db, user)
     limit = max(1, min(int(limit or 5), 8))
     page = max(1, int(page or 1))
 
@@ -497,6 +513,8 @@ def taste_recommend(
     candidate_tags = animes_repo.tags_map(db, [a.id for a in candidates])
     digest = input_hash(
         user.id,
+        cfg.provider,
+        cfg.model,
         _TASTE_PROMPT_VERSION,
         ",".join(str(a.id) for a in candidates),
         ",".join(top_tags),
@@ -527,14 +545,14 @@ def taste_recommend(
             wanted="、".join(a.title for a in (x for _, x in wanted_rows)) or "无",
             candidates="\n".join(_brief(a) for a in candidates),
         )
-        text, usage, latency = _call_model([{"role": "user", "content": prompt}])
+        text, usage, latency = _call_model([{"role": "user", "content": prompt}], cfg)
         parsed = _parse_taste(text, len(candidates))
         ai_repo.record(
             db,
             scene=SCENE_TASTE,
             prompt_version=_TASTE_PROMPT_VERSION,
             input_hash=digest,
-            model=settings.deepseek_model,
+            model=cfg.model,
             status="success" if parsed else "failed",
             result_text=text,
             error_code=None if parsed else str(errors.AI_UNPARSABLE),
@@ -575,5 +593,5 @@ def taste_recommend(
         },
         "items": items,
         "cached": hit,
-        "model": settings.deepseek_model,
+        "model": cfg.model,
     }

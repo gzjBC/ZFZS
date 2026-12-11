@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_current_user
 from app.core.db import get_db
 from app.core.errors import ok
+from app.core.ratelimit import enforce
 from app.models.entities import User
 from app.services import media
 
@@ -48,6 +49,12 @@ def bind_source(
 @router.get("/animes/{anime_id}/resources")
 def resources(anime_id: int, user_id: int = Depends(owner), db: Session = Depends(get_db)):
     return ok(media.resources(db, user_id, anime_id))
+
+
+@router.post("/animes/{anime_id}/source/discover")
+def discover_source(anime_id: int, user_id: int = Depends(owner), db: Session = Depends(get_db)):
+    enforce(f"mikan-source:{user_id}", 12)
+    return ok(media.discover_source(db, user_id, anime_id))
 
 
 @router.get("/animes/{anime_id}/candidates")

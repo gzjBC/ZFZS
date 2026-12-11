@@ -43,6 +43,7 @@ CREATE TABLE animes (
   broadcast_start_date    TEXT,
   season                  TEXT    CHECK (season IS NULL OR season GLOB '[0-9][0-9][0-9][0-9]Q[1-4]'),
   broadcast_weekday       INTEGER CHECK (broadcast_weekday IS NULL OR broadcast_weekday BETWEEN 1 AND 7),
+  broadcast_time          TEXT    CHECK (broadcast_time IS NULL OR broadcast_time GLOB '[0-2][0-9]:[0-5][0-9]'),
   total_episodes          INTEGER CHECK (total_episodes IS NULL OR total_episodes > 0),
   current_episodes        INTEGER NOT NULL DEFAULT 0 CHECK (current_episodes >= 0),
   last_episode_change_at  TEXT,
@@ -117,6 +118,21 @@ CREATE TABLE user_settings (
   notify_enabled INTEGER NOT NULL DEFAULT 1 CHECK (notify_enabled IN (0,1)),
   created_at     TEXT    NOT NULL,
   updated_at     TEXT    NOT NULL
+);
+
+-- -------------------------------------------------------------
+-- 5.5b user_ai_configs 用户自带的模型服务配置（每人一行）
+-- api_key_enc 存 Fernet 密文，永不回传明文；provider 只表示预设来源，
+-- 实际调用走 OpenAI 兼容 /chat/completions，故 base_url / model 为准。
+-- -------------------------------------------------------------
+CREATE TABLE user_ai_configs (
+  user_id     INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  provider    TEXT    NOT NULL DEFAULT 'deepseek',
+  base_url    TEXT    NOT NULL,
+  model       TEXT    NOT NULL,
+  api_key_enc TEXT    NOT NULL DEFAULT '',
+  created_at  TEXT    NOT NULL,
+  updated_at  TEXT    NOT NULL
 );
 
 -- -------------------------------------------------------------
@@ -258,3 +274,19 @@ CREATE TABLE media_progress (
   UNIQUE (user_id, episode_id)
 );
 CREATE INDEX idx_media_progress_user_created ON media_progress(user_id, created_at);
+
+-- 会话：一行 = 一次登录（一个设备）。refresh token 只存 sha256，
+-- access token 是无状态签名串不落库。
+CREATE TABLE auth_sessions (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  token_hash TEXT NOT NULL UNIQUE,
+  credential_version INTEGER NOT NULL DEFAULT 0,
+  user_agent TEXT,
+  client_ip TEXT,
+  issued_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  last_used_at TEXT,
+  revoked_at TEXT
+);
+CREATE INDEX idx_auth_sessions_user ON auth_sessions(user_id, expires_at DESC);

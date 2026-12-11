@@ -34,12 +34,20 @@ class Settings(BaseSettings):
     db_path: str = "star_dream.db"  # 相对 backend/；可用绝对路径覆盖
     sql_echo: bool = False
 
-    # --- 会话 ---
-    secret_key: str = "dev-secret-change-me-in-production"
+    # --- 会话（双凭证） ---
+    # secret_key 决定签名能否跨重启复用：留空则自动生成并落盘到
+    # backend/.cache/secret.key，保证「重启服务不用重新登录」。
+    secret_key: str = ""
+    secret_key_file: str = ".cache/secret.key"
+    access_cookie_name: str = "zf_at"   # 30 分钟
+    refresh_cookie_name: str = "zf_rt"  # 7 天
+    access_token_minutes: int = 30
+    refresh_token_days: int = 7
+    # 老版本单 token，仅用于兼容读取（升级前已发出去的 cookie）
     cookie_name: str = "zf_token"
     cookie_secure: bool = False
     cookie_samesite: str = "lax"
-    cookie_max_age_days: int = 7
+    cookie_max_age_days: int = 7  # 老 token 的兼容有效期
 
     # --- CORS：开发期前端 8080；file:// 直开时 Origin 为字符串 "null" ---
     cors_origins: str = (
@@ -105,10 +113,44 @@ class Settings(BaseSettings):
     def cors_origin_list(self) -> list[str]:
         return [x.strip() for x in self.cors_origins.split(",") if x.strip()]
 
+    @property
+    def access_token_seconds(self) -> int:
+        return max(1, self.access_token_minutes) * 60
+
+    @property
+    def refresh_token_seconds(self) -> int:
+        return max(1, self.refresh_token_days) * 86400
+
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
     return Settings()
 
 
+# 密钥持久化：签名密钥一旦每次重启都变，浏览器里的凭证会集体失效（表现为
+# 「重启服务就要重新输账号密码」）。这里把它落到 backend/.cache/secret.key。
+# 首次创建时写入升级前的默认值，保证历史签发的 token 与已加密的 AI Key
+# （Fernet key 由 secret_key 派生）都还能解开；生产环境请在 .env 显式设置 SECRET_KEY。
+_LEGACY_SECRET = "dev-secret-change-me-in-production"
+
+
+def _resolve_secret_key(filename: str) -> str:
+    path = BACKEND_DIR / filename
+    try:
+        if path.is_file():
+            stored = path.read_text(encoding="utf-8").strip()
+            if stored:
+                return stored
+    except OSError:
+        pass
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(_LEGACY_SECRET, encoding="utf-8")
+    except OSError:
+        pass
+    return _LEGACY_SECRET
+
+
 settings = get_settings()
+if not settings.secret_key:
+    settings.secret_key = _resolve_secret_key(settings.secret_key_file)

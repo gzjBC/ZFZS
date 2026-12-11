@@ -47,6 +47,8 @@ class Anime(Base):
     broadcast_start_date: Mapped[str | None] = mapped_column(Text)
     season: Mapped[str | None] = mapped_column(Text)
     broadcast_weekday: Mapped[int | None] = mapped_column(Integer)
+    # 每周几点更新（北京时间 HH:MM，来源 yuc.wiki 番表）；Bangumi 只给星期不给时间
+    broadcast_time: Mapped[str | None] = mapped_column(Text)
     total_episodes: Mapped[int | None] = mapped_column(Integer)
     current_episodes: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     last_episode_change_at: Mapped[str | None] = mapped_column(Text)
@@ -93,6 +95,25 @@ class UserSetting(Base):
 
     user_id: Mapped[int] = mapped_column(Integer, primary_key=True)
     notify_enabled: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    created_at: Mapped[str] = mapped_column(Text, nullable=False)
+    updated_at: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+class UserAiConfig(Base):
+    """用户自带的模型服务配置（每人一行）。
+
+    ``api_key_enc`` 存 crypto.encrypt() 之后的密文，库文件被拷走也拿不到明文 Key。
+    provider 只决定预设文案，真正调用一律走 OpenAI 兼容的 /chat/completions，
+    所以 base_url + model 才是权威字段，用户可以在预设基础上改。
+    """
+
+    __tablename__ = "user_ai_configs"
+
+    user_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    provider: Mapped[str] = mapped_column(Text, nullable=False, default="deepseek")
+    base_url: Mapped[str] = mapped_column(Text, nullable=False)
+    model: Mapped[str] = mapped_column(Text, nullable=False)
+    api_key_enc: Mapped[str] = mapped_column(Text, nullable=False, default="")
     created_at: Mapped[str] = mapped_column(Text, nullable=False)
     updated_at: Mapped[str] = mapped_column(Text, nullable=False)
 
@@ -182,6 +203,26 @@ class TrackLog(Base):
     created_at: Mapped[str] = mapped_column(Text, nullable=False)
 
 
+class AuthSession(Base):
+    """一次「登录」对应一行：refresh token 的哈希与有效期。
+
+    多设备各占一行；退出登录只吊销当前行，改密则吊销该用户全部行。
+    """
+
+    __tablename__ = "auth_sessions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    token_hash: Mapped[str] = mapped_column(Text, nullable=False)
+    credential_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    user_agent: Mapped[str | None] = mapped_column(Text)
+    client_ip: Mapped[str | None] = mapped_column(Text)
+    issued_at: Mapped[str] = mapped_column(Text, nullable=False)
+    expires_at: Mapped[str] = mapped_column(Text, nullable=False)
+    last_used_at: Mapped[str | None] = mapped_column(Text)
+    revoked_at: Mapped[str | None] = mapped_column(Text)
+
+
 ALL_MODELS = (
     User,
     Anime,
@@ -195,4 +236,5 @@ ALL_MODELS = (
     AiGeneration,
     WeeklyHotSnapshot,
     TrackLog,
+    AuthSession,
 )

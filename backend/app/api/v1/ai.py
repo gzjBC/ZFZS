@@ -21,9 +21,10 @@ from app.services import ai_client
 router = APIRouter()
 
 
-def _limit(user_id: int | None) -> None:
-    if settings.ai_enabled:
-        enforce(f"ai:{user_id or 'anon'}", settings.ai_rate_limit)
+def _limit(db: Session, user: User | None) -> None:
+    """只要这个用户名下（或全局）有可用模型配置，就走频控，防刷别人的额度。"""
+    if ai_client.is_enabled(db, user):
+        enforce(f"ai:{user.id if user else 'anon'}", settings.ai_rate_limit)
 
 
 @router.post("/ai/synopsis-summary")
@@ -32,9 +33,13 @@ def synopsis_summary(
     user: User | None = Depends(get_optional_user),
     db: Session = Depends(get_db),
 ):
-    _limit(user.id if user else None)
+    _limit(db, user)
     data = ai_client.synopsis_summary(
-        db, anime_id=payload.anime_id, force=payload.force, user_id=user.id if user else None
+        db,
+        anime_id=payload.anime_id,
+        force=payload.force,
+        user=user,
+        user_id=user.id if user else None,
     )
     return ok(data)
 
@@ -45,7 +50,7 @@ def recommend_reason(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    _limit(user.id)
+    _limit(db, user)
     data = ai_client.recommend_reason(
         db, user, anime_id=payload.anime_id, seed_track_id=payload.seed_track_id
     )
@@ -59,7 +64,7 @@ def taste_recommend(
     db: Session = Depends(get_db),
 ):
     """口味画像 + 整批推荐：读取本人追番记录，归纳偏好后推荐没追过的番。"""
-    _limit(user.id)
+    _limit(db, user)
     data = ai_client.taste_recommend(
         db, user, limit=payload.limit, page=payload.page, force=payload.force
     )
@@ -72,12 +77,13 @@ def ai_search(
     user: User | None = Depends(get_optional_user),
     db: Session = Depends(get_db),
 ):
-    _limit(user.id if user else None)
+    _limit(db, user)
     data = ai_client.chat_search(
         db,
         query=payload.query,
         page=payload.page,
         page_size=payload.page_size,
+        user=user,
         user_id=user.id if user else None,
     )
     if data.get("code") == errors.AI_UNPARSABLE:

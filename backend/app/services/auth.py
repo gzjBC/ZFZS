@@ -15,9 +15,11 @@ from app.core.security import (
     check_password_format,
     check_username_format,
     hash_password,
+    issue_access_token,
     verify_password,
 )
 from app.models.entities import User
+from app.repositories import sessions as sessions_repo
 from app.repositories import settings as settings_repo
 from app.repositories import users as users_repo
 from app.schemas.requests import ChangeEmailIn, ChangePasswordIn, LoginIn, RegisterIn
@@ -111,6 +113,8 @@ def change_password(db: Session, user: User, payload: ChangePasswordIn) -> None:
         raise errors.invalid("两次输入的新密码不一致")
 
     users_repo.update_password(db, user, hash_password(new))
+    # 改密即全下线：credential_version+1 让旧 access 失效，再显式吊销所有 refresh
+    sessions_repo.revoke_all_for_user(db, user.id)
     db.commit()
 
 
@@ -140,3 +144,68 @@ def change_email(db: Session, user: User, payload: ChangeEmailIn) -> dict:
 
 def me_payload(db: Session, user: User, stats: dict) -> dict:
     return {"user": user_dto(user), "stats": stats}
+
+
+# ---------------- 会话（双凭证） ----------------
+def start_session(
+    db: Session,
+    user: User,
+    *,
+    user_agent: str | None = None,
+    client_ip: str | None = None,
+) -> tuple[str, str]:
+    """登录成功后登记会话，返回 (access, refresh) 两个明文凭证。"""
+    version = int(user.credential_version or 0)
+    _row, refresh = sessions_repo.create(
+        db,
+        user_id=user.id,
+        credential_version=version,
+        user_agent=user_agent,
+        client_ip=client_ip,
+    )
+    db.commit()
+    return issue_access_token(user.id, version), refresh
+
+
+def refresh_access(db: Session, user: User) -> str:
+    """给仍然有效的 refresh 换一张新的 access（refresh 本身不轮换）。"""
+    return issue_access_token(user.id, int(user.credential_version or 0))
+
+
+def end_session(db: Session, refresh_token: str | None) -> bool:
+    """退出登录：只吊销当前设备的 refresh，其他设备不受影响。"""
+    if not refresh_token:
+        return False
+    row = sessions_repo.get_valid(db, refresh_token)
+    if row is None:
+        return False
+    sessions_repo.revoke(db, row)
+    db.commit()
+    return True
+
+
+def end_all_sessions(db: Session, user: User) -> int:
+    count = sessions_repo.revoke_all_for_user(db, user.id)
+    db.commit()
+    return count
+
+
+def session_info(user: User, row) -> dict:
+    """给前端看的会话概况：还剩多久、在哪台设备上。"""
+    from app.core.security import access_max_age_seconds, refresh_max_age_seconds
+    from app.core.timeutil import parse_iso, utc_now
+
+    remaining = 0
+    if row is not None:
+        expires = parse_iso(row.expires_at)
+        if expires is not None:
+            remaining = max(0, int((expires - utc_now()).total_seconds()))
+    return {
+        "user": user_dto(user),
+        "access_ttl": access_max_age_seconds(),
+        "refresh_ttl": refresh_max_age_seconds(),
+        "refresh_remaining": remaining,
+        "issued_at": row.issued_at if row is not None else None,
+        "user_agent": row.user_agent if row is not None else None,
+        "device_count": None,  # 由调用方填
+    }

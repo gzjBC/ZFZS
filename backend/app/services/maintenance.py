@@ -18,6 +18,7 @@ from app.core.db import SessionLocal
 from app.core.timeutil import local_now, to_iso, utc_now
 from app.providers.bangumi import is_available
 from app.repositories import notifications
+from app.repositories import sessions as sessions_repo
 from app.services.sync import mark_stalled, run_sync
 
 logger = logging.getLogger("app.maintenance")
@@ -44,7 +45,12 @@ def run_maintenance(*, daily: bool, airing: bool) -> None:
             removed = notifications.delete_read_before(db, cutoff)
             db.commit()
             mark_stalled(db)
-            logger.info("提醒清理完成，共删除 %d 条已读提醒", removed)
+            # 过期的 refresh 会话不必留着占位（吊销记录保留，只清过期的）
+            expired_sessions = sessions_repo.delete_expired(db, to_iso(utc_now()))
+            db.commit()
+            logger.info(
+                "提醒清理完成，共删除 %d 条已读提醒；清理过期会话 %d 条", removed, expired_sessions
+            )
 
     if not is_available():
         return

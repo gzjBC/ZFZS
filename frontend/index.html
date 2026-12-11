@@ -158,7 +158,7 @@ a{color:inherit;text-decoration:none}
 .card-tags{display:flex;gap:5px;flex-wrap:wrap}
 .card-tags .chip{height:21px;padding:0 8px;font-size:11px;cursor:default}
 .card-tags .chip:hover{border-color:transparent;color:var(--text-2)}
-.card-status{font-size:11.5px;color:var(--text-2);display:flex;align-items:center;gap:6px}
+.card-status{font-size:11.5px;color:var(--text-2);display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .card-status .st{width:6px;height:6px;border-radius:50%;flex-shrink:0}
 .st-airing{background:var(--pink)} .st-completed{background:var(--green)} .st-upcoming{background:var(--blue)} .st-stalled{background:var(--amber)}
 .mini-track{margin-top:auto}
@@ -181,12 +181,20 @@ a{color:inherit;text-decoration:none}
 .wd-name{font-size:12.5px;font-weight:700;color:var(--text-2)}
 .wd-col.is-today .wd-name{color:var(--primary)}
 .wd-count{font-size:10.5px;color:var(--text-3)}
-.wd-row{display:flex;gap:8px;align-items:center;padding:5px 3px;margin:0 -3px;border-radius:7px;cursor:pointer;transition:background .15s}
+.wd-row{display:flex;gap:8px;align-items:center;padding:5px 3px;margin:0 -3px;border-radius:7px;cursor:pointer;transition:background .15s;height:58px;overflow:hidden}
 .wd-row:hover{background:rgba(255,255,255,.05)}
 .wd-row img{width:30px;height:40px;border-radius:5px;object-fit:cover;flex-shrink:0;background:var(--bg)}
 .wd-row-t{min-width:0;flex:1}
 .wd-row-t h5{font-size:11.5px;font-weight:600;line-height:1.32;margin:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.wd-row-t span{font-size:10px;color:var(--text-3);display:block;margin-top:1px}
+.wd-row-t span{font-size:10px;line-height:1.4;color:var(--text-3);display:block;margin-top:1px}
+.wd-row-t i{font-style:normal;display:block;opacity:.92}
+/* 每列固定 6 条（6×58=348），多出来的列内滚动，不再用「还有 N 部」 */
+.wd-list{display:grid;grid-auto-rows:58px;align-content:start;height:348px;overflow-y:auto;overflow-x:hidden;padding-right:2px}
+.wd-list::-webkit-scrollbar{width:6px}
+.wd-list::-webkit-scrollbar-thumb{background:rgba(255,255,255,.22);border-radius:3px}
+.wd-list::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.4)}
+.wd-list::-webkit-scrollbar-track{background:transparent}
+.wd-empty{font-size:10.5px;color:var(--text-3);padding:8px 0}
 .wd-more{font-size:10.5px;color:var(--text-3);text-align:center;padding-top:6px;margin-top:auto}
 
 /* 登录引导卡 / 空态 */
@@ -226,6 +234,22 @@ a{color:inherit;text-decoration:none}
 .filter-row{display:flex;align-items:flex-start;gap:14px}
 .filter-dim{flex:0 0 46px;font-size:12.5px;font-weight:700;color:var(--text-3);line-height:26px;letter-spacing:.4px}
 .chips{display:flex;flex-wrap:wrap;gap:7px;flex:1;min-width:0}
+/* 标签选择器：白名单后仍有 50+ 个标签，平铺要占六七行，改成搜索框 + 建议列表 */
+.tag-picker{position:relative;flex:1;min-width:0}
+.tag-picked{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:8px}
+.tag-input{width:100%;height:32px;padding:0 12px;border-radius:8px;border:1px solid var(--border-soft);background:var(--surface-2);color:var(--text);font-size:13px;font-family:inherit}
+.tag-input:focus{outline:none;border-color:var(--primary)}
+.tag-input::placeholder{color:var(--text-3)}
+.tag-suggest{position:absolute;left:0;top:100%;margin-top:6px;width:min(340px,100%);max-height:264px;overflow:auto;background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:6px;z-index:40;display:none;box-shadow:0 16px 40px rgba(0,0,0,.55)}
+.tag-suggest.on{display:block}
+.tag-opt{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 10px;border-radius:7px;font-size:13px;line-height:1.35;color:var(--text-2);cursor:pointer}
+.tag-opt:hover,.tag-opt.sel{background:var(--primary-dim);color:var(--primary-2)}
+.tag-opt b{font-weight:700;color:var(--primary-2)}
+.tag-opt em{font-style:normal;font-size:11.5px;color:var(--text-3);white-space:nowrap}
+.tag-empty{padding:9px 10px;font-size:13px;color:var(--text-3)}
+.tag-head{padding:4px 10px 7px;font-size:11.5px;line-height:1.4;color:var(--text-3);letter-spacing:.4px}
+.chip .x{font-style:normal;margin-left:6px;opacity:.65;font-size:13px;line-height:1}
+.chip:hover .x{opacity:1}
 .chip{display:inline-flex;align-items:center;height:26px;padding:0 12px;border:1px solid var(--border-soft);border-radius:999px;font-size:13px;color:var(--text-2);background:var(--surface-2);cursor:pointer;white-space:nowrap;transition:all .15s;user-select:none;line-height:1}
 .chip:hover{border-color:var(--primary);color:var(--text)}
 .chip input{display:none}
@@ -237,7 +261,7 @@ a{color:inherit;text-decoration:none}
 .lib-toolbar{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;gap:14px;flex-wrap:wrap}
 .result-count{font-size:13.5px;color:var(--text-3)}
 .result-count b{color:var(--text-2)}
-.lib-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:20px}
+.lib-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:16px}
 .track-btn{width:100%;height:34px;border-radius:var(--r-sm);font-size:13px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:6px;transition:all .18s;border:1px solid var(--primary);cursor:pointer}
 .track-btn.add{background:var(--primary-dim);color:var(--primary-2)}
 .track-btn.add:hover{background:var(--primary);color:#fff}
@@ -255,6 +279,7 @@ a{color:inherit;text-decoration:none}
 .page-btn:hover:not(:disabled){border-color:var(--primary);color:var(--text)}
 .page-btn.cur{background:var(--primary);color:#fff;border-color:var(--primary)}
 .page-btn:disabled{opacity:.4;cursor:not-allowed}
+.page-gap{min-width:24px;text-align:center;color:var(--text-3);font-size:13px;user-select:none}
 .footer{border-top:1px solid var(--border-soft);background:var(--bg-2);padding:40px 0 28px;margin-top:60px}
 .footer-grid{display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr;gap:30px;margin-bottom:28px}
 .footer h5{font-size:13.5px;font-weight:700;margin-bottom:13px;color:var(--text-2)}
@@ -368,6 +393,32 @@ a{color:inherit;text-decoration:none}
 .ai-skel{display:flex;flex-direction:column;gap:12px}
 .ai-skel-row{height:116px;border-radius:var(--r);border:1px solid var(--border);background:linear-gradient(90deg,var(--surface) 25%,var(--surface-2) 50%,var(--surface) 75%);background-size:200% 100%;animation:aiShimmer 1.3s infinite}
 @keyframes aiShimmer{from{background-position:200% 0}to{background-position:-200% 0}}
+
+/* 模型设置卡 */
+.ai-cfg{background:var(--surface);border:1px solid var(--border-soft);border-radius:var(--r);padding:15px 18px;margin-bottom:22px}
+.ai-cfg-top{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.ai-cfg-title{display:flex;align-items:center;gap:12px;flex-wrap:wrap;min-width:0}
+.ai-cfg-title h3{font-size:14.5px;font-weight:700;display:flex;align-items:center;gap:8px}
+.ai-cfg-title h3::before{content:"";width:3px;height:14px;border-radius:2px;background:var(--primary)}
+.ai-cfg-state{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text-3);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ai-cfg-state::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor;flex:0 0 auto}
+.ai-cfg-state.on{color:var(--green)}
+.ai-cfg-state.warn{color:var(--amber)}
+.ai-cfg-state.off{color:var(--red)}
+.ai-cfg-body{display:none;margin-top:15px;padding-top:15px;border-top:1px dashed var(--border-soft)}
+.ai-cfg.is-open .ai-cfg-body{display:block}
+.ai-cfg-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.ai-field{display:flex;flex-direction:column;gap:7px;min-width:0}
+.ai-field.full{grid-column:1/-1}
+.ai-field>span{font-size:12.5px;color:var(--text-3)}
+.ai-field>span em{font-style:normal;opacity:.7}
+.ai-field input,.ai-field select{height:40px;width:100%;background:var(--bg-2);border:1px solid var(--border);border-radius:var(--r-sm);padding:0 12px;color:var(--text);font-size:13.5px;outline:none;transition:border .18s;font-family:inherit}
+.ai-field input:focus,.ai-field select:focus{border-color:var(--primary)}
+.ai-cfg-actions{display:flex;align-items:center;gap:10px;margin-top:16px;flex-wrap:wrap}
+.ai-cfg-msg{font-size:12.5px;color:var(--text-3);line-height:1.6}
+.ai-cfg-msg.ok{color:var(--green)} .ai-cfg-msg.bad{color:var(--red)}
+.ai-cfg-tip{margin-top:12px;font-size:12px;color:var(--text-3);line-height:1.7}
+@media (max-width:768px){ .ai-cfg-grid{grid-template-columns:1fr} }
 @media (max-width:1100px){ .ai-top{grid-template-columns:1fr} }
 @media (max-width:768px){
   .ai-item{grid-template-columns:52px 1fr;gap:12px}
@@ -393,7 +444,8 @@ a{color:inherit;text-decoration:none}
 
 @media (max-width:1100px){
   .grid-6,.grid-5{grid-template-columns:repeat(3,1fr)}
-  .lib-grid,.grid-4{grid-template-columns:repeat(3,1fr)}
+  .lib-grid{grid-template-columns:repeat(4,1fr)}
+  .grid-4{grid-template-columns:repeat(3,1fr)}
   .detail-grid{grid-template-columns:1fr}
   .detail-cover{max-width:260px}
   .cal-grid{grid-template-columns:repeat(4,1fr)}
@@ -573,7 +625,9 @@ const NOTIFS = ANIME.filter(a => a.track === "watching" && a.ep > a.watched)
   .map((a, i) => ({id: 100 + i, animeId: a.id, episode: a.ep, createdAt: a.updatedAt, isRead: false}));
 
 const App = { loggedIn: true, user: {name: "sakura_lover", mail: "sakura@example.com", joined: "2025-08-14"},
-  noticeOn: true, unread: 0, showAllQuarters: false, lastHash: "" };
+  noticeOn: true, unread: 0, showAllQuarters: false, lastHash: "",
+  /* AI 模型设置卡是否展开：null = 按「有没有配置」自动决定 */
+  aiCfgOpen: null };
 
 /* ================= 接口层 =================
    规范：接口文档.md v1.1（33 接口）· 统一 {code,message,data}
@@ -594,6 +648,20 @@ let navigation = 0;
 
 class ApiError extends Error {
   constructor(code, message){ super(message || "请求失败"); this.code = code; }
+}
+
+/* access 只有 30 分钟，过期后后端网关会自动续签；万一续签也没触发（比如 cookie 被
+   清理或跨端口），前端再补一次「刷新 + 重试」，避免用户被弹回登录页。
+   并发请求共享同一次刷新，防止 6 个请求同时触发 6 次 refresh。 */
+let refreshInflight = null;
+function refreshAccess(){
+  if(!refreshInflight){
+    refreshInflight = req("POST", "/auth/refresh", {noRetry: true, timeout: 6000})
+      .then(() => true)
+      .catch(() => false)
+      .finally(() => { refreshInflight = null; });
+  }
+  return refreshInflight;
 }
 
 async function req(method, path, opts){
@@ -625,7 +693,12 @@ async function req(method, path, opts){
   catch(e){ throw new ApiError(res.status, "服务响应格式异常"); }
 
   if(res.status === 401){
-    throw new ApiError(payload && payload.code != null ? payload.code : 1100, (payload && payload.message) || "请先登录");
+    const code = payload && payload.code != null ? payload.code : 1100;
+    const retryable = !opts.noRetry && code === 1100 && !path.startsWith("/auth/");
+    if(retryable && App.loggedIn && await refreshAccess()){
+      return req(method, path, {...opts, noRetry: true});
+    }
+    throw new ApiError(code, (payload && payload.message) || "请先登录");
   }
   if(!payload || typeof payload.code !== "number"){ throw new ApiError(res.status, "服务响应格式异常"); }
   if(payload.code !== 0){ throw new ApiError(payload.code, payload.message); }
@@ -635,18 +708,29 @@ async function req(method, path, opts){
 const FORMAT_CN = { tv: "TV", movie: "剧场版", ova: "OVA" };
 const FORMAT_KEY = { "TV": "tv", "剧场版": "movie", "OVA": "ova" };
 
+/* 兜底封面：专用的「暂无封面」灰图（4KB），绝不能用任何一部番的封面顶上，
+   否则用户会以为是别的作品，2026-12-11 用户报「图片怎么是这个不是番剧对应的封面」就是它 */
+const COVER_PLACEHOLDER = "assets/placeholder-cover.jpg";
 function safeCover(value){
   const text = String(value || "").trim();
   if(/^https?:\/\//i.test(text)) return esc(text);
   // 封面图放宽到本地缓存：Bangumi 的图床直连不通，后端预先下到 static/covers
   if(/^\/static\/[\w\/.-]+$/.test(text)) return esc(BACKEND_ORIGIN + text);
-  return /^assets\/[\w.-]+$/.test(text) ? esc(text) : "assets/cover-01.jpg";
+  return /^assets\/[\w.-]+$/.test(text) ? esc(text) : COVER_PLACEHOLDER;
 }
-/* 首页 hero 用高清版（列表 400px 够用，铺到 940px 宽就糊）；没有时回退普通封面 */
-function largeCoverOf(cover){
+/* 首页 hero 用高清版（列表 400px 够用，铺到 940px 宽就糊）。
+   只有后端确认真有高清图的番才给地址（DTO 的 cover_large），否则留空直接用普通封面，
+   避免每次首页都先请求一次必定 404 的 large 路径。 */
+function largeCoverOf(value){
+  return value ? esc(BACKEND_ORIGIN + value) : "";
+}
+/* 列表卡只显示 100~160px 宽，用 240px 缩略图（约 21KB）代替 400px 原图（约 49KB）。
+   配合后端 /static 的 Cache-Control，二次进入列表不再走网络。原图没有缩略图时
+   返回空串，调用方用 `coverThumb || cover` 回退到原图。 */
+function thumbCoverOf(cover){
   const text = String(cover || "");
   return /\/static\/covers\/[^/]+\.jpg$/.test(text)
-    ? text.replace("/static/covers/", "/static/covers/large/") : "";
+    ? text.replace("/static/covers/", "/static/covers/thumb/") : "";
 }
 /* 简介清洗：Bangumi 的 summary 常是「中文简介\r\n[简介原文]\r\n日文原文」，首页只留中文部分 */
 function shortDesc(text){
@@ -658,12 +742,14 @@ function fromAnimeDTO(d){
   const start = d.broadcast_start_date || null;
   return {
     id: d.id, cover: safeCover(d.cover_url), title: d.title || "",
-    coverLarge: largeCoverOf(d.cover_url),
+    coverLarge: largeCoverOf(d.cover_large),
+    coverThumb: thumbCoverOf(d.cover_url) ? esc(BACKEND_ORIGIN + thumbCoverOf(d.cover_url)) : "",
     orig: d.title_orig || "", type: FORMAT_CN[d.format] || d.format || "TV",
+    format: d.format || "tv",
     tags: d.tags || [], year: d.broadcast_year || (start ? +start.slice(0,4) : null),
     status: d.status, score: d.score == null ? null : d.score, hot: d.hot || 0,
     startDate: start, weekday: d.broadcast_weekday == null ? null : d.broadcast_weekday,
-    time: null, total: d.total_episodes == null ? null : d.total_episodes,
+    time: d.broadcast_time || null, total: d.total_episodes == null ? null : d.total_episodes,
     ep: d.current_episodes || 0,
     track: null, watched: 0, addedAt: null, startedAt: null, finishedAt: null,
     droppedAt: null, finishedQuarter: null, version: 0, updatedAt: null,
@@ -756,6 +842,11 @@ const API = {
   async aiSearch(p){ return Net.mode === "api" ? req("POST","/ai/search",{body:p}) : null; },
   async aiTaste(p){ return Net.mode === "api" ? req("POST","/ai/taste",{body:p}) : null; },
 
+  /* ---- AI 模型配置（每个用户用自己的 Key） ---- */
+  async aiConfig(){ return Net.mode === "api" ? req("GET","/me/ai-config") : null; },
+  async saveAiConfig(p){ return Net.mode === "api" ? req("PUT","/me/ai-config",{body:p}) : null; },
+  async testAiConfig(p){ return Net.mode === "api" ? req("POST","/me/ai-config/test",{body:p}) : null; },
+
   async health(){ return req("GET","/health"); }
 };
 
@@ -833,7 +924,7 @@ async function loadPage(path, q){
     }
     case "/anime/all": {
       const [list, filters] = await Promise.all([
-        API.animes(queryFields(q, ["q","type","tag","year","status","sort","page"])), API.filters()
+        API.animes(queryFields(q, ["q","type","tag","year","status","format","sort","page"])), API.filters()
       ]);
       return {list, filters, animes:list.items.map(animeView), updatedAt:list.data_updated_at};
     }
@@ -875,7 +966,12 @@ async function loadPage(path, q){
         ...calendar.unscheduled.map(item=>toAnime(item, null))
       ], week:calendar.days};
     }
-    case "/ai": return {};
+    case "/ai": {
+      /* 配置只在登录后有；失败不阻塞整页，下面按「未配置」引导 */
+      if(!App.loggedIn) return {};
+      try { return {aiConfig: await API.aiConfig()}; }
+      catch(e){ return {aiConfigError: e.message || "读取模型配置失败"}; }
+    }
     default: {
       if(!/^\/anime\/\d+$/.test(path)) return {};
       try {
@@ -920,6 +1016,12 @@ async function navigate(){
       input.value = search.value;
       input.focus();
       input.setSelectionRange(search.start, search.end);
+    }
+    /* 选完标签后回到筛选框，方便连着选第二个 */
+    if(App.tagFocus && $("tagPick")){
+      App.tagFocus = false;
+      $("tagPick").focus();
+      renderTagSuggest();
     }
   } catch(e) {
     if(id !== navigation) return;
@@ -983,11 +1085,13 @@ function epText(a){
   if(a.total != null) return `看到第 ${a.watched} 集 / 共 ${a.total} 集`;
   return a.watched > 0 ? `已看 ${a.watched} 集（总集数待定）` : "尚未开始（总集数待定）";
 }
-/* 番剧侧集数展示：REQ-ANI-01 §3 */
+/* 番剧侧集数展示：REQ-ANI-01 §3。注意状态由调用方单独拼（卡片上是「● 状态 · 这段」），
+   这里不要再带状态词，否则 stalled 会显示成「状态待确认 · 状态待确认 · 更新至第 N 集」。 */
 function animeEpText(a){
   if(a.status === "upcoming"){ const m = a.startDate ? a.startDate.slice(0,7).replace("-"," 年 ") : ""; return m ? `预计 ${m} 月放送` : "放送时间待定"; }
-  if(a.status === "completed") return `共 ${a.total} 集`;
-  if(a.status === "stalled") return `状态待确认 · 更新至第 ${a.ep} 集`;
+  if(a.status === "completed") return a.total != null ? `共 ${a.total} 集` : "集数待定";
+  // 历史番刚入库时 current_episodes 是 0，直接拼会变成「更新至第 0 集」，说成集数待定更准确
+  if(!a.ep) return a.total != null ? `共 ${a.total} 集` : "集数待定";
   return a.total != null ? `更新至第 ${a.ep} 集 / 共 ${a.total} 集` : `更新至第 ${a.ep} 集`;
 }
 function progressPct(a){ return a.total ? Math.round(a.watched / a.total * 100) : null; }
@@ -1042,10 +1146,22 @@ function trackBtn(a){
   if(!a.track) return `<button class="track-btn add" data-add="${a.id}" type="button">加入追番</button>`;
   return `<button class="track-btn done" data-cardmenu="${a.id}" type="button">${esc(TRACK_CN[a.track])} ▾</button>`;
 }
+/* 卡片上的标签位只有 2 个，别浪费在「TV / 剧场版 / 欧美 / 短片」这类非类型词上
+   （Bangumi 的 tag 里混了大量形态、地区、媒介、年代，1.9 万部规模下更明显）。
+   与后端 repositories/animes.py 的 _TYPE_VOCAB / _BLOCKED_TAG_NAMES 同一口径。 */
+const CARD_TAG_NOISE = new Set([
+  "TV","WEB","剧场版","OVA","动画电影","真人版","短片","泡面番","动态漫","PV","CM","MV",
+  "欧美","中国","日本","美国","韩国","法国","英国","德国","国产","3D","2D","定格动画",
+  "童年","怀旧","完结","连载中","新番","老番","百合向","女性向","男性向","成人向","一般向",
+]);
+function cardTags(a){
+  const picked = a.tags.filter(t => !CARD_TAG_NOISE.has(t) && !/^\d{4}/.test(t)).slice(0,2);
+  return picked.map(t=>`<span class="chip">${esc(t)}</span>`).join("");
+}
 function coverCard(a){
   return `<div class="anime-card">
     <div class="cover" data-detail="${a.id}">
-      <img src="${a.cover}" alt="${esc(a.title)}">
+      <img src="${a.coverThumb || a.cover}" alt="${esc(a.title)}" loading="lazy" decoding="async">
       ${a.score!=null?`<span class="score">${a.score.toFixed(1)}</span>`:''}
       ${a.track?`<span class="badge ${a.track}">${TRACK_SHORT[a.track]}</span>`:''}
     </div>
@@ -1053,7 +1169,7 @@ function coverCard(a){
       <h4 data-detail="${a.id}">${esc(a.title)}</h4>
       <div class="card-status"><span class="st st-${a.status}"></span>${esc(STATUS_CN[a.status])} · ${esc(a.track ? epText(a) : animeEpText(a))}</div>
       <div class="card-sub">${a.type} · ${a.year} · ${esc(a.orig)}</div>
-      <div class="card-tags">${a.tags.slice(0,2).map(t=>`<span class="chip">${esc(t)}</span>`).join("")}</div>
+      <div class="card-tags">${cardTags(a)}</div>
       <div class="mini-track">${trackBtn(a)}</div>
     </div></div>`;
 }
@@ -1068,9 +1184,23 @@ function footerHtml(){
 }
 function pagination(total, page, per){
   const pages = Math.max(1, Math.ceil(total/per));
+  // 只露「首页 + 当前页前后各 2 页 + 末页」，中间用省略号，避免页数一多铺满一整行
+  const shown = new Set([1, pages]);
+  for(let i = page-2; i <= page+2; i++) if(i >= 1 && i <= pages) shown.add(i);
+  const nums = [...shown].sort((a,b)=>a-b);
+  const els = [];
+  nums.forEach((n, idx) => {
+    const prev = nums[idx-1];
+    if(idx > 0 && n - prev > 1){
+      // 只差 1 页时直接补上这一页，比省略号更省一次点击
+      if(n - prev === 2) els.push(`<button class="page-btn" data-page="${prev+1}" type="button">${prev+1}</button>`);
+      else els.push(`<span class="page-gap">…</span>`);
+    }
+    els.push(`<button class="page-btn ${n===page?"cur":""}" data-page="${n}" type="button">${n}</button>`);
+  });
   let h = `<div class="pagination">`;
   h += `<button class="page-btn" data-page="${page-1}" ${page<=1?"disabled":""} type="button">上一页</button>`;
-  for(let i=1;i<=pages;i++) h += `<button class="page-btn ${i===page?"cur":""}" data-page="${i}" type="button">${i}</button>`;
+  h += els.join("");
   h += `<button class="page-btn" data-page="${page+1}" ${page>=pages?"disabled":""} type="button">下一页</button>`;
   return h + `<span class="badge-count">共 ${total} 条 · 每页 ${per} 条</span></div>`;
 }
@@ -1124,22 +1254,30 @@ function authPage(mode, q){
 }
 
 /* ================= 首页 ================= */
-/* 新番速览 · 按放送日分栏：周一到周日 7 列，今天那列高亮 */
+/* 播出时刻（HH:MM，北京时间）→ 「下午1:00」这种读法；没有时间返回空串 */
+function clockText(hhmm){
+  if(!hhmm) return "";
+  const parts = String(hhmm).split(":");
+  const h = (+parts[0]) % 24;
+  if(Number.isNaN(h)) return "";
+  const mm = parts[1] || "00";
+  const period = h < 6 ? "凌晨" : h < 12 ? "上午" : h === 12 ? "中午" : h < 18 ? "下午" : "晚上";
+  const h12 = h === 0 ? 0 : h === 12 ? 12 : h % 12;
+  return `${period}${h12}:${mm}`;
+}
+/* 新番速览 · 按放送日分栏：周一到周日 7 列，今天那列高亮；每列固定 6 条，超出的列内滚动 */
 function weekdayBoard(cols){
   const today = new Date().getDay() || 7; /* JS 里周日是 0，业务里周日是 7 */
   return `<div class="wd-board">` + cols.map(col => {
     const items = col.items || [];
-    const shown = items.slice(0, 6);
-    const rest = items.length - shown.length;
     return `<div class="wd-col${col.weekday === today ? " is-today" : ""}">
       <div class="wd-head"><span class="wd-name">${esc(col.label || WEEK_CN[col.weekday] || "")}</span>
         <span class="wd-count">${items.length} 部</span></div>
-      ${shown.length ? shown.map(a=>`<div class="wd-row" data-detail="${a.id}">
-        <img src="${a.cover}" alt="${esc(a.title)}" loading="lazy">
+      <div class="wd-list">${items.length ? items.map(a=>`<div class="wd-row" data-detail="${a.id}">
+        <img src="${a.coverThumb || a.cover}" alt="${esc(a.title)}" loading="lazy" decoding="async">
         <div class="wd-row-t"><h5>${esc(a.title)}</h5>
-          <span>${a.status === "airing" ? "更新至第 "+a.ep+" 集" : esc(STATUS_CN[a.status] || "")}</span></div>
-      </div>`).join("") : `<div class="wd-count" style="padding:10px 0">本周无更新</div>`}
-      ${rest > 0 ? `<div class="wd-more">还有 ${rest} 部</div>` : ""}
+          <span>${a.status === "airing" ? "更新至 "+a.ep+" 集" : esc(STATUS_CN[a.status] || "")}${a.status === "airing" && a.time ? `<i>${clockText(a.time)} 更新</i>` : ""}</span></div>
+      </div>`).join("") : `<div class="wd-empty">本周无更新</div>`}</div>
     </div>`;
   }).join("") + `</div>`;
 }
@@ -1162,15 +1300,16 @@ function renderHome(){
   let h = `<section class="view" id="view-home"><div class="wrap">`;
   if(main){
     h += `<div class="hero"><div class="hero-main" data-detail="${main.id}">
-      <img src="${main.coverLarge || main.cover}" alt="${esc(main.title)}"
-        onerror="this.onerror=null;this.src='${main.cover}'"><div class="hero-grad"></div>
+      <img src="${main.coverLarge || main.cover}" alt="${esc(main.title)}" fetchpriority="high" decoding="async"
+        data-own-fallback="1"
+        onerror="this.onerror=null;this.dataset.fallback='1';this.src='${main.cover}'"><div class="hero-grad"></div>
       <div class="hero-info"><div class="hero-meta">${main.score == null ? "" : '<span class="score-pill">★ '+main.score.toFixed(1)+'</span>'}
         ${main.tags.slice(0,3).map(t=>`<span class="chip">${esc(t)}</span>`).join("")}
         <span class="chip" style="cursor:default">${main.type} · ${main.year}</span></div>
         <h2>${esc(main.title)}</h2><p>${esc(shortDesc(main.desc))}</p>
         <button class="btn btn-primary" data-detail="${main.id}" type="button">查看详情</button></div></div>
       <div class="hero-side">${subs.map(a=>`
-        <div class="sub-card" data-detail="${a.id}"><img src="${a.cover}" alt="${esc(a.title)}">
+        <div class="sub-card" data-detail="${a.id}"><img src="${a.coverThumb || a.cover}" alt="${esc(a.title)}" loading="lazy" decoding="async">
           <div class="sub-info"><h4>${esc(a.title)}</h4>
             <div class="sub-meta">${esc(a.type)} · ${esc(STATUS_CN[a.status])}${a.score == null ? "" : " · "+a.score.toFixed(1)+" 分"}</div>
             ${trackBtn(a)}</div></div>`).join("")}</div></div>`;
@@ -1192,7 +1331,7 @@ function renderHome(){
       <button class="btn btn-primary" data-go="/anime/season" type="button">去新番页</button></div>`;
   } else {
     h += `<div class="grid grid-6">${watching.slice(0,6).map(a=>`
-      <div class="anime-card"><div class="cover" data-detail="${a.id}"><img src="${a.cover}" alt="${esc(a.title)}">
+      <div class="anime-card"><div class="cover" data-detail="${a.id}"><img src="${a.coverThumb || a.cover}" alt="${esc(a.title)}" loading="lazy" decoding="async">
         <span class="badge watching">在看</span></div>
         <div class="card-body"><h4 data-detail="${a.id}">${esc(a.title)}</h4>
           ${progressBlock(a)}
@@ -1206,7 +1345,7 @@ function renderHome(){
     h += `<div class="wrap"><div class="block"><div class="section-head"><span class="section-title">本周更新</span>
       <a class="more-link" data-go="/calendar">查看日历 →</a></div><div class="week-list">`;
     h += updates.slice(0,5).map(a=>`
-      <div class="week-item"><img src="${a.cover}" alt="${esc(a.title)}" data-detail="${a.id}">
+      <div class="week-item"><img src="${a.coverThumb || a.cover}" alt="${esc(a.title)}" data-detail="${a.id}" loading="lazy" decoding="async">
         <div class="week-main" data-detail="${a.id}"><h4>${esc(a.title)}</h4>
           <span>更新至第 ${a.ep} 集 · 你看到第 ${a.watched} 集 · ${esc(WEEK_CN[a.weekday] || "排期未知")}</span></div>
         <div class="week-time">${a.updatedAt}</div>
@@ -1260,7 +1399,8 @@ function renderSeason(q){
 }
 
 /* ================= 全部番剧 /anime/all ================= */
-const ALL_TYPES = ["TV","剧场版","OVA"]; /* 作品形态：仅展示，不参与筛选（接口文档 v1.1） */
+/* 作品形态：全量收录后短片/OVA 极多，独立成筛选维度（接口文档 v1.6） */
+const ALL_FORMATS = [["tv","TV"],["movie","剧场版"],["ova","OVA/短片"]];
 const ALL_YEARS = ["2027","2026","2025"];
 const ALL_STATUS = [["airing","放送中"],["completed","已完结"],["upcoming","已定档未放送"],["stalled","状态待确认"]];
 
@@ -1292,6 +1432,72 @@ function buildTagGroups(allTags){
 function isTagOn(name, types){
   return (TAG_ALIAS_GROUP[name] || [name]).some(x => types.includes(x));
 }
+/* 标签不再平铺（白名单后仍有 50+ 个，平铺要占六七行），改成搜索框 + 建议列表。
+   候选池来自 /animes/filters 的 tags（已按白名单过滤，带部数）。 */
+function tagCandidates(){
+  const fromApi = pageData.filters?.tags;
+  const raw = fromApi?.length
+    ? fromApi.map(t => ({name: t.name, count: t.count}))
+    : buildTagGroups([...new Set(ANIME.flatMap(a => a.tags))]).flatMap(([, items]) => items)
+        .map(n => ({name: n, count: ANIME.filter(a => a.tags.includes(n)).length}));
+  /* 「漫改」和「漫画改」是同一个词的两种写法，候选里只留一个，免得分不清 */
+  return raw.filter(t => t.name !== "漫改");
+}
+function tagPickerRow(types){
+  const picked = types.filter(t => t !== "漫改");
+  return `<div class="filter-row"><span class="filter-dim">标签</span>
+    <div class="tag-picker">
+      ${picked.length ? `<div class="tag-picked">${picked.map(t =>
+        `<span class="chip on" data-tag-off="${esc(t)}" title="点击移除">${esc(t)}<i class="x">×</i></span>`).join("")}</div>` : ""}
+      <input class="tag-input" id="tagPick" autocomplete="off" spellcheck="false"
+        placeholder="搜索标签，如 奇幻 / 恋爱 / 漫画改（可多选）" value="${esc(App.tagQ || "")}">
+      <div class="tag-suggest" id="tagSuggest"></div>
+    </div>
+  </div>`;
+}
+let tagSugIdx = -1;
+function closeTagSuggest(){
+  const box = $("tagSuggest");
+  if(box) box.classList.remove("on");
+  tagSugIdx = -1;
+}
+function renderTagSuggest(){
+  const input = $("tagPick"), box = $("tagSuggest");
+  if(!input || !box) return;
+  const raw = (input.value || "").trim();
+  const kw = raw.toLowerCase();
+  const picked = new Set((parseHash().q.get("type") || "").split(",").filter(Boolean));
+  let pool = tagCandidates().filter(t =>
+    !picked.has(t.name) && !(TAG_ALIAS_GROUP[t.name] || []).some(x => picked.has(x)));
+  pool = kw ? pool.filter(t => t.name.toLowerCase().includes(kw)) : pool.slice(0, 12);
+  pool = pool.slice(0, 40);
+  tagSugIdx = -1;
+  if(!pool.length){
+    box.innerHTML = `<div class="tag-empty">没有匹配「${esc(raw)}」的标签</div>`;
+  } else {
+    box.innerHTML = (kw ? "" : `<div class="tag-head">热门标签 · 输入可搜索全部</div>`)
+      + pool.map(t => `<div class="tag-opt" data-suggest="${esc(t.name)}"><b>${esc(t.name)}</b><em>${t.count} 部</em></div>`).join("");
+  }
+  box.classList.add("on");
+}
+function pickTag(name){
+  if(!name) return;
+  const {q, path} = parseHash();
+  const set = new Set(path === "/anime/all" ? (q.get("type") || "").split(",").filter(Boolean) : []);
+  (TAG_ALIAS_GROUP[name] || [name]).forEach(x => set.add(x));
+  App.tagQ = "";
+  App.tagFocus = true;
+  closeTagSuggest();
+  if(path === "/anime/all") modifyQuery({type: [...set].join(","), page: ""}, "/anime/all");
+  else go("/anime/all?type=" + encodeURIComponent([...set].join(",")));
+}
+function dropTag(name){
+  const {q} = parseHash();
+  const set = new Set((q.get("type") || "").split(",").filter(Boolean));
+  (TAG_ALIAS_GROUP[name] || [name]).forEach(x => set.delete(x));
+  App.tagFocus = true;
+  modifyQuery({type: [...set].join(","), page: ""}, "/anime/all");
+}
 
 function renderAll(q){
   const kw = (q.get("q")||"").trim();
@@ -1299,9 +1505,10 @@ function renderAll(q){
   const tag = q.get("tag") || "";
   const year = q.get("year") || "";
   const status = q.get("status") || "";
+  const formats = (q.get("format")||"").split(",").filter(Boolean);
   const sort = q.get("sort") || "broadcast_desc";
   const page = Math.max(1, +(q.get("page")||1));
-  const hasFilter = !!(kw || types.length || tag || year || status);
+  const hasFilter = !!(kw || types.length || tag || year || status || formats.length);
 
   const server = pageData.list;
   let list = ANIME.slice();
@@ -1311,6 +1518,7 @@ function renderAll(q){
   if(tag) list = list.filter(a => a.tags.includes(tag));
   if(year) list = list.filter(a => String(a.year) === year);
   if(status) list = list.filter(a => a.status === status);
+  if(formats.length) list = list.filter(a => formats.includes(a.format));
   if(kw){ const k = kw.toLowerCase(); list = list.filter(a => a.title.toLowerCase().includes(k) || a.orig.toLowerCase().includes(k)); }
   if(sort === "hot") list.sort((a,b)=> b.hot - a.hot);
   else if(sort === "score") list.sort((a,b)=> (b.score==null?-1:b.score) - (a.score==null?-1:a.score));
@@ -1318,23 +1526,21 @@ function renderAll(q){
   }
   const total = server?.total ?? list.length, per = server?.page_size ?? 20;
   const pageList = server ? list : list.slice((page-1)*per, page*per);
-  const allTags = pageData.filters?.tags.map(t=>t.name) ?? [...new Set(ANIME.flatMap(a=>a.tags))];
   const years = pageData.filters?.years.map(y=>String(y.value)) ?? ALL_YEARS;
 
-  const tagGroups = buildTagGroups(allTags);
-  const activeCount = types.length + (tag?1:0) + (year?1:0) + (status?1:0);
+  const fmtOptions = pageData.filters?.formats?.length
+    ? pageData.filters.formats.map(f => [f.value, `${f.label} ${f.count}`])
+    : ALL_FORMATS;
+  const activeCount = types.length + (tag?1:0) + (year?1:0) + (status?1:0) + formats.length;
 
   return `<section class="view"><div class="wrap"><div class="page-head"><div><h1>全部番剧</h1>
     <p>全量番剧库，含当季新番与历史老番（与「新番」页重叠属正常）</p></div>${freshBar()}</div>
     <div class="lib-layout">
       <div class="filter-bar">
-        ${tagGroups.map(([label, items])=>`<div class="filter-row">
-          <span class="filter-dim">${label}</span>
-          <div class="chips">${items.map(t=>{
-            const on = isTagOn(t, types);
-            return `<label class="chip${on?" on":""}"><input type="checkbox" data-f-type="${esc(t)}" ${on?"checked":""}>${esc(t)}</label>`;
-          }).join("")}</div>
-        </div>`).join("")}
+        <div class="filter-row"><span class="filter-dim">形态</span>
+          <div class="chips">${fmtOptions.map(([v,label])=>`<label class="chip${formats.includes(v)?" on":""}"><input type="checkbox" data-f-format="${v}" ${formats.includes(v)?"checked":""}>${esc(label)}</label>`).join("")}</div>
+        </div>
+        ${tagPickerRow(types)}
         <div class="filter-row"><span class="filter-dim">状态</span>
           <div class="chips">${ALL_STATUS.map(s=>`<label class="chip${status===s[0]?" on":""}"><input type="checkbox" data-f-status="${s[0]}" ${status===s[0]?"checked":""}>${s[1]}</label>`).join("")}</div>
         </div>
@@ -1383,7 +1589,7 @@ function renderDetail(id){
 
   return `<section class="view ${a.track?"":"page-pad"}"><div class="wrap">
     <div class="detail-grid">
-      <div><div class="detail-cover"><img src="${a.cover}" alt="${esc(a.title)}"></div>
+      <div><div class="detail-cover"><img src="${a.cover}" alt="${esc(a.title)}" decoding="async"></div>
         ${freshBar()}</div>
       <div class="detail-title">
         <h1>${esc(a.title)}</h1><div class="orig">${esc(a.orig)}</div>
@@ -1440,6 +1646,22 @@ function watchCounts(){
   const f = s => ANIME.filter(a=>a.track===s).length;
   return {all: f("wanted")+f("watching"), wanted: f("wanted"), watching: f("watching"), dropped: f("dropped")};
 }
+/* 「我的追番」与「已看完」共用一套分段 tab：已看完虽然是独立页面（要按季度归档），
+   但用户心智里它和想看/在看/弃番是同一个列表的分段，所以入口放在这一排里。 */
+function trackTabs(active){
+  const c = watchCounts();
+  const completed = statCounts().completed ?? 0;
+  const items = [
+    ["all", "全部未完成", c.all, "/me/watching?status=all"],
+    ["wanted", "想看", c.wanted, "/me/watching?status=wanted"],
+    ["watching", "在看", c.watching, "/me/watching?status=watching"],
+    ["dropped", "弃番", c.dropped, "/me/watching?status=dropped"],
+    ["completed", "已看完", completed, "/me/completed"],
+  ];
+  return `<div class="tabs-bar">${items.map(([key,label,count,href])=>
+    `<button class="seg-tab ${active===key?"on":""}" data-go="${href}" type="button">${label}<span class="cnt">${count}</span></button>`
+  ).join("")}</div>`;
+}
 function trackCard(a, seg){
   let quick;
   if(seg === "dropped"){
@@ -1454,7 +1676,7 @@ function trackCard(a, seg){
       <button class="btn btn-ghost btn-sm" data-watchmenu="${a.id}" type="button">更多</button></div>`;
   }
   return `<div class="anime-card track-card">
-    <div class="cover" data-detail="${a.id}"><img src="${a.cover}" alt="${esc(a.title)}">
+    <div class="cover" data-detail="${a.id}"><img src="${a.coverThumb || a.cover}" alt="${esc(a.title)}" loading="lazy" decoding="async">
       <span class="badge ${a.track}">${TRACK_SHORT[a.track]}</span></div>
     <div class="card-body"><h4 data-detail="${a.id}">${esc(a.title)}</h4>
       <div class="card-sub">${a.type} · ${a.weekday?WEEK_CN[a.weekday]+" "+(a.time||""):"排期未知"}</div>
@@ -1467,7 +1689,6 @@ function renderWatching(q){
   const kw = (q.get("q")||"").trim();
   const sort = q.get("sort") || "updated";
   const page = Math.max(1, +(q.get("page")||1));
-  const c = watchCounts();
   const totalTracked = statCounts().total;
   const server = pageData.list;
 
@@ -1489,14 +1710,8 @@ function renderWatching(q){
   else empty = `<h4>该状态下暂无番剧</h4><p>切换其他分段看看</p><button class="btn btn-primary" data-go="/me/watching?status=all" type="button">查看全部未完成</button>`;
 
   return `<section class="view"><div class="wrap">
-    <div class="page-head"><div><h1>我的追番</h1><p>管理追番状态、观看进度与更新提醒 · 已看完请到「已看完」页</p></div>
-      <a class="btn btn-ghost" data-go="/me/completed">已看完 →</a></div>
-    <div class="tabs-bar">
-      <button class="seg-tab ${seg==="all"?"on":""}" data-seg="all" type="button">全部未完成<span class="cnt">${c.all}</span></button>
-      <button class="seg-tab ${seg==="wanted"?"on":""}" data-seg="wanted" type="button">想看<span class="cnt">${c.wanted}</span></button>
-      <button class="seg-tab ${seg==="watching"?"on":""}" data-seg="watching" type="button">在看<span class="cnt">${c.watching}</span></button>
-      <button class="seg-tab ${seg==="dropped"?"on":""}" data-seg="dropped" type="button">弃番<span class="cnt">${c.dropped}</span></button>
-    </div>
+    <div class="page-head"><div><h1>我的追番</h1><p>管理追番状态、观看进度与更新提醒</p></div></div>
+    ${trackTabs(seg)}
     <div class="toolbar">
       <div class="search-box"><svg class="svg-icon"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
         <input id="watchSearch" placeholder="在当前分段中搜索番剧（仅本人记录）" value="${esc(kw)}"></div>
@@ -1540,7 +1755,7 @@ function renderCompleted(q){
       <span class="badge-count">${g.count ?? g.items.length} 部</span></div>
       <div class="grid grid-4">${g.items.map(a=>`
         <div class="anime-card track-card"><div class="cover" data-detail="${a.id}">
-          <img src="${a.cover}" alt="${esc(a.title)}"><span class="badge completed">已看完</span></div>
+          <img src="${a.coverThumb || a.cover}" alt="${esc(a.title)}" loading="lazy" decoding="async"><span class="badge completed">已看完</span></div>
           <div class="card-body"><h4 data-detail="${a.id}">${esc(a.title)}</h4>
             <div class="card-sub">完成于 ${a.finishedAt}</div>
             ${progressBlock(a)}
@@ -1554,7 +1769,7 @@ function renderCompleted(q){
       <span class="badge-count">${server?.time_unknown.count ?? unknown.length} 部</span></div>
       <div class="grid grid-4">${unknown.map(a=>`
         <div class="anime-card track-card"><div class="cover" data-detail="${a.id}">
-          <img src="${a.cover}" alt="${esc(a.title)}"><span class="badge completed">已看完</span></div>
+          <img src="${a.coverThumb || a.cover}" alt="${esc(a.title)}" loading="lazy" decoding="async"><span class="badge completed">已看完</span></div>
           <div class="card-body"><h4>${esc(a.title)}</h4><div class="card-sub">完成时间缺失</div>
             ${progressBlock(a)}
             <div class="quick"><button class="btn btn-ghost btn-sm" data-undo="${a.id}" type="button">撤销看完</button></div></div></div>`).join("")}</div></div>`;
@@ -1564,6 +1779,7 @@ function renderCompleted(q){
     <div class="page-head"><div><h1>已看完</h1><p>按完成时间所在季度归档，最新在前 · 累计看完 ${totalAll} 部</p></div>
       <select class="select" id="compYear"><option value="">全部年份</option>
         ${years.map(y=>`<option value="${y}" ${year===y?"selected":""}>${y} 年</option>`).join("")}</select></div>
+    ${trackTabs("completed")}
     ${body || `<div class="empty"><h4>还没有看完的番剧</h4><p>追完一部就会出现在这里</p>
       <button class="btn btn-primary" data-go="/me/watching" type="button">去我的追番</button></div>`}
     ${server ? pagination(server.total,server.page,server.page_size) : ""}
@@ -1696,9 +1912,9 @@ function renderNotifications(q){
     body = list.map(n=>{
       const a = findById(n.animeId);
       const title = n.title ?? a?.title ?? "番剧";
-      const cover = n.cover ?? a?.cover ?? "assets/cover-01.jpg";
+      const cover = a?.coverThumb ?? n.cover ?? a?.cover ?? COVER_PLACEHOLDER;
       return `<div class="notif-item ${n.isRead?"":"unread"}" data-read="${n.id}">
-        <img src="${cover}" alt="${esc(title)}">
+        <img src="${cover}" alt="${esc(title)}" loading="lazy" decoding="async">
         <div class="notif-main"><h4>《${esc(title)}》更新至第 ${n.episode} 集</h4>
           <div>${a ? "你看到第 "+a.watched+" 集 · " : ""}${esc(n.createdAt)} · 点击进入详情</div></div>
         ${n.isRead?"":`<span class="unread-flag">未读</span>`}</div>`;
@@ -1751,7 +1967,7 @@ function aiItemHtml(a, reason){
     a.total != null ? `共 ${a.total} 集` : "集数待定"
   ].filter(Boolean).map(x=>`<span>${esc(x)}</span>`).join(`<span>·</span>`);
   return `<div class="ai-item" data-detail="${a.id}">
-    <img src="${a.cover}" alt="">
+    <img src="${a.coverThumb || a.cover}" alt="" loading="lazy" decoding="async">
     <div>
       <h4>${esc(a.title)}</h4>
       <div class="ai-meta">${meta}</div>
@@ -1761,20 +1977,125 @@ function aiItemHtml(a, reason){
   </div>`;
 }
 
+/* ---------- 模型设置卡：每个用户填自己的 Key ---------- */
+function aiCfgState(active){
+  if(!active || !active.enabled) return {cls:"off", text:"未配置 · AI 功能暂不可用"};
+  if(active.source === "global") return {cls:"warn", text:`服务器默认 Key · ${active.model || ""}`};
+  return {cls:"on", text:`自己的 Key · ${active.model || ""}`};
+}
+
+function aiCfgCard(){
+  const cfg = pageData.aiConfig;
+  if(!cfg || !App.loggedIn) return "";
+  const conf = cfg.config || {};
+  const active = cfg.active || {};
+  const st = aiCfgState(active);
+  /* 没在用「自己的 Key」时默认展开，引导用户填；已在用自己的 Key 就收起 */
+  const open = App.aiCfgOpen === true || (App.aiCfgOpen !== false && active.source !== "user");
+  const options = (cfg.providers || []).map(p=>
+    `<option value="${esc(p.id)}" data-base="${esc(p.base_url)}" data-model="${esc(p.model)}"${p.id === conf.provider ? " selected" : ""}>${esc(p.name)}</option>`
+  ).join("");
+  const keyHint = conf.has_key
+    ? `已保存 ${esc(conf.key_masked)}，留空则沿用`
+    : (cfg.global_fallback ? "留空则使用服务器默认 Key" : "粘贴你的 API Key");
+  return `<div class="ai-cfg${open ? " is-open" : ""}" data-ai-cfg>
+    <div class="ai-cfg-top">
+      <div class="ai-cfg-title">
+        <h3>模型设置</h3>
+        <span class="ai-cfg-state ${st.cls}">${esc(st.text)}</span>
+      </div>
+      <button class="btn btn-ghost btn-sm" data-ai-cfg-toggle type="button">${open ? "收起" : "设置"}</button>
+    </div>
+    <div class="ai-cfg-body">
+      <div class="ai-cfg-grid">
+        <label class="ai-field"><span>服务商</span>
+          <select data-ai-provider>${options}</select></label>
+        <label class="ai-field"><span>模型名</span>
+          <input data-ai-model value="${esc(conf.model || "")}" placeholder="如 deepseek-chat"></label>
+        <label class="ai-field full"><span>API Key</span>
+          <input type="password" data-ai-key autocomplete="off" placeholder="${keyHint}"></label>
+        <label class="ai-field full"><span>接口地址 <em>（OpenAI 兼容，一般不用改）</em></span>
+          <input data-ai-base value="${esc(conf.base_url || "")}" placeholder="https://api.example.com/v1"></label>
+      </div>
+      <div class="ai-cfg-actions">
+        <button class="btn btn-primary btn-sm" data-ai-save type="button">保存并使用</button>
+        <button class="btn btn-ghost btn-sm" data-ai-test type="button">测试连接</button>
+        <span class="ai-cfg-msg" data-ai-msg></span>
+      </div>
+      <p class="ai-cfg-tip">Key 只保存在你自己的账号下（加密存储、接口只回脱敏串），换了模型后推荐结果会重新生成。</p>
+    </div>
+  </div>`;
+}
+
+function aiCfgMsg(text, cls){
+  const el = document.querySelector("[data-ai-msg]");
+  if(!el) return;
+  el.textContent = text || "";
+  el.className = "ai-cfg-msg" + (cls ? " " + cls : "");
+}
+
+function aiCfgForm(){
+  const pick = sel => document.querySelector(sel);
+  return {
+    provider: pick("[data-ai-provider]")?.value || "deepseek",
+    base_url: (pick("[data-ai-base]")?.value || "").trim(),
+    model: (pick("[data-ai-model]")?.value || "").trim(),
+    api_key: pick("[data-ai-key]")?.value || ""
+  };
+}
+
+async function saveAiCfg(){
+  if(Net.mode !== "api"){ toast("需要先连接后端服务", "error"); return; }
+  const f = aiCfgForm();
+  const btn = document.querySelector("[data-ai-save]");
+  if(btn){ btn.disabled = true; btn.textContent = "保存中…"; }
+  try{
+    pageData.aiConfig = await API.saveAiConfig(f);
+    const active = pageData.aiConfig?.active || {};
+    App.aiCfgOpen = false;
+    pageData.tasteError = null;
+    toast(active.enabled ? "模型配置已保存" : "已保存，但还缺 API Key", active.enabled ? "success" : "info");
+    render();
+  }catch(e){
+    toast(e.message || "保存失败", "error");
+    aiCfgMsg(e.message || "保存失败", "bad");
+    if(btn){ btn.disabled = false; btn.textContent = "保存并使用"; }
+  }
+}
+
+async function testAiCfg(){
+  if(Net.mode !== "api"){ toast("需要先连接后端服务", "error"); return; }
+  const f = aiCfgForm();
+  const btn = document.querySelector("[data-ai-test]");
+  if(btn){ btn.disabled = true; btn.textContent = "测试中…"; }
+  aiCfgMsg("正在向该服务发一条测试消息…", "");
+  try{
+    const r = await API.testAiConfig(f);
+    if(r.ok) aiCfgMsg(`连接成功 · ${r.model} · ${r.latency_ms}ms`, "ok");
+    else aiCfgMsg(r.message || "连接失败", "bad");
+  }catch(e){
+    aiCfgMsg(e.message || "测试失败", "bad");
+  }finally{
+    if(btn){ btn.disabled = false; btn.textContent = "测试连接"; }
+  }
+}
+
 function renderAi(){
   const taste = pageData.taste || null;
   const err = pageData.tasteError || null;
   const items = pageData.tasteItems || [];
   const btnText = taste ? "换一批" : (err ? "重试" : "生成推荐");
+  const cfgCard = aiCfgCard();
 
   let body;
   if(err){
     const code = err.code;
     if(code === 2100){
       body = `<div class="empty" style="margin:40px 0">
-        <h4>AI 推荐还没启用</h4>
+        <h4>先配置一个模型</h4>
         <p>${esc(err.message)}</p>
-        <p style="margin-top:12px">在 <code>backend/.env</code> 里填上 <code>DEEPSEEK_API_KEY</code>，并把 <code>AI_ENABLED=true</code>，重启后端就能用了。</p>
+        <p style="margin-top:10px;color:var(--text-3);font-size:13px">在上面「模型设置」里选服务商、填自己的 API Key（DeepSeek、通义千问、Kimi、智谱、硅基流动都能用），保存后即可生成。</p>
+        <div style="margin-top:16px"><button class="btn btn-ghost" data-ai-cfg-toggle type="button">去填 API Key</button></div>
       </div>`;
     } else if(code === 1001){
       body = `<div class="empty" style="margin:40px 0">
@@ -1836,6 +2157,7 @@ function renderAi(){
       <div><h1>AI 推荐</h1><p>根据你已看完和正在追的番剧，总结口味并挑出接下来该看的</p></div>
       <button class="btn btn-primary" data-ai-refresh type="button">${btnText}</button>
     </div>
+    ${cfgCard}
     <div data-ai-body>${body}</div>
   </div></section>`;
 }
@@ -2168,6 +2490,12 @@ function render(){
   }
   if(App.keepScroll != null){ window.scrollTo(0, App.keepScroll); App.keepScroll = null; }
   else window.scrollTo(0, 0);
+  /* 选完标签后回到筛选框，方便连着选第二个 */
+  if(App.tagFocus && $("tagPick")){
+    App.tagFocus = false;
+    $("tagPick").focus();
+    renderTagSuggest();
+  }
   closeMenu();
   /* AI 推荐页首次进入自动生成；有结果或已失败则不再重复请求 */
   if(path === "/ai" && Net.mode === "api" && App.loggedIn && !App.aiLoading
@@ -2251,6 +2579,18 @@ document.addEventListener("click", async e => {
 
   let el;
   if(t.closest("[data-retry]")){ navigate(); return; }
+  if(el = t.closest("[data-ai-cfg-toggle]")){
+    const box = document.querySelector("[data-ai-cfg]");
+    if(box){
+      const open = box.classList.toggle("is-open");
+      App.aiCfgOpen = open;
+      const btn = box.querySelector("[data-ai-cfg-toggle]");
+      if(btn) btn.textContent = open ? "收起" : "设置";
+    }
+    return;
+  }
+  if(t.closest("[data-ai-save]")){ saveAiCfg(); return; }
+  if(t.closest("[data-ai-test]")){ testAiCfg(); return; }
   if(el = t.closest("[data-ai-refresh]")){ refreshTaste(true); return; }
   if(el = t.closest("[data-modal-close]")){ closeModal(); return; }
   /* 先处理具体动作，再处理「进详情」与「跳转」——避免卡片内按钮冒泡到父级 data-detail */
@@ -2386,6 +2726,12 @@ document.addEventListener("keydown", e => { if(e.key === "Escape"){ closeModal()
 let searchTimer;
 document.addEventListener("input", e => {
   const input = e.target;
+  /* 标签搜索是纯前端过滤候选池，不触发路由，避免每敲一个字都重渲染整页 */
+  if(input.id === "tagPick"){
+    App.tagQ = input.value;
+    if(!e.isComposing) renderTagSuggest();
+    return;
+  }
   const path = {watchSearch:"/me/watching", libSearch:"/anime/all"}[input.id];
   if(!path || e.isComposing) return;
   clearTimeout(searchTimer);
@@ -2395,22 +2741,78 @@ document.addEventListener("input", e => {
     }
   }, 250);
 });
+document.addEventListener("focusin", e => {
+  if(e.target.id === "tagPick") renderTagSuggest();
+});
+document.addEventListener("focusout", e => {
+  if(e.target.id === "tagPick") setTimeout(closeTagSuggest, 120);
+});
+document.addEventListener("click", e => {
+  const sug = e.target.closest && e.target.closest("[data-suggest]");
+  if(sug){ pickTag(sug.getAttribute("data-suggest")); return; }
+  const off = e.target.closest && e.target.closest("[data-tag-off]");
+  if(off){ dropTag(off.getAttribute("data-tag-off")); return; }
+  if(!(e.target.closest && e.target.closest(".tag-picker"))) closeTagSuggest();
+});
+document.addEventListener("keydown", e => {
+  if(e.target.id !== "tagPick") return;
+  const box = $("tagSuggest");
+  if(!box) return;
+  const opts = [...box.querySelectorAll(".tag-opt")];
+  if(e.key === "Escape"){ closeTagSuggest(); return; }
+  if(e.key === "ArrowDown" || e.key === "ArrowUp"){
+    if(!opts.length) return;
+    e.preventDefault();
+    tagSugIdx = e.key === "ArrowDown"
+      ? (tagSugIdx + 1) % opts.length
+      : (tagSugIdx <= 0 ? opts.length - 1 : tagSugIdx - 1);
+    opts.forEach((o, i) => o.classList.toggle("sel", i === tagSugIdx));
+    opts[tagSugIdx].scrollIntoView({block: "nearest"});
+    return;
+  }
+  if(e.key === "Enter"){
+    e.preventDefault();
+    const target = tagSugIdx >= 0 ? opts[tagSugIdx] : opts[0];
+    if(target) pickTag(target.getAttribute("data-suggest"));
+  }
+});
 document.addEventListener("compositionend", e => e.target.dispatchEvent(new Event("input",{bubbles:true})));
+/* 图片加载失败的统一兜底：换成中性的「暂无封面」，不要拿别的番的封面顶。
+   hero 大图自己带 onerror 回退到普通封面，标了 data-own-fallback，这里不插手
+   （否则捕获阶段会先把它换成占位图，白下载一次占位图再被改回来）。 */
 document.addEventListener("error", e => {
   const img = e.target;
-  if(img instanceof HTMLImageElement && !img.dataset.fallback){
-    img.dataset.fallback = "1";
-    img.src = "assets/cover-01.jpg";
-  }
+  if(!(img instanceof HTMLImageElement)) return;
+  if(img.dataset.ownFallback || img.dataset.fallback) return;
+  console.warn("[cover] 加载失败，已用占位图：", img.currentSrc || img.src);
+  img.dataset.fallback = "1";
+  img.src = COVER_PLACEHOLDER;
 }, true);
 document.addEventListener("change", e => {
   const t = e.target;
+  if(t.hasAttribute && t.hasAttribute("data-ai-provider")){
+    const opt = t.options[t.selectedIndex];
+    if(opt){
+      const base = document.querySelector("[data-ai-base]");
+      const model = document.querySelector("[data-ai-model]");
+      if(base) base.value = opt.getAttribute("data-base") || "";
+      if(model) model.value = opt.getAttribute("data-model") || "";
+    }
+    return;
+  }
   if(t.id === "watchSort"){ modifyQuery({sort: t.value, page: ""}, "/me/watching"); return; }
   if(t.id === "libSort"){ modifyQuery({sort: t.value, page: ""}, "/anime/all"); return; }
   if(t.id === "seasonSel"){ modifyQuery({season: t.value, page: ""}, "/anime/season"); return; }
   if(t.id === "compYear"){ modifyQuery({year: t.value, page:""}, "/me/completed"); return; }
   if(t.hasAttribute("data-f-year")){ modifyQuery({year: t.checked ? t.getAttribute("data-f-year") : ""}, "/anime/all"); return; }
   if(t.hasAttribute("data-f-status")){ modifyQuery({status: t.checked ? t.getAttribute("data-f-status") : ""}, "/anime/all"); return; }
+  if(t.hasAttribute("data-f-format")){
+    const {q} = parseHash();
+    const set = new Set((q.get("format")||"").split(",").filter(Boolean));
+    const v = t.getAttribute("data-f-format");
+    t.checked ? set.add(v) : set.delete(v);
+    modifyQuery({format: [...set].join(","), page: ""}, "/anime/all"); return;
+  }
   if(t.hasAttribute("data-f-type")){
     const {q} = parseHash();
     const set = new Set((q.get("type")||"").split(",").filter(Boolean));

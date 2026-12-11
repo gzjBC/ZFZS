@@ -73,8 +73,10 @@ def test_login_sets_cookie_and_returns_user(client: Client, user):
     fresh = Client()
     data = fresh.ok("POST", "/api/v1/auth/login", json={"username": u["username"], "password": u["password"]})
     assert data["user"]["username"] == u["username"]
-    assert "zf_token" in fresh.cookies
-    assert fresh.cookies["zf_token"].startswith("v1.")
+    # 双凭证：30 分钟的 access + 7 天的 refresh
+    assert "zf_at" in fresh.cookies and "zf_rt" in fresh.cookies
+    assert fresh.cookies["zf_at"].startswith("v2.at.")
+    assert data["access_expires_in"] == 1800
 
 
 def test_login_wrong_password_and_unknown_user_same_code(client: Client, user):
@@ -87,7 +89,7 @@ def test_login_wrong_password_and_unknown_user_same_code(client: Client, user):
 def test_logout_idempotent(client: Client, user):
     c, _u = user
     c.ok("POST", "/api/v1/auth/logout")
-    assert "zf_token" not in c.cookies
+    assert "zf_at" not in c.cookies and "zf_rt" not in c.cookies
     c.ok("POST", "/api/v1/auth/logout")  # 未登录再退也成功
 
 
@@ -114,10 +116,11 @@ def test_invalid_cookie_gets_401(client: Client):
 
 def test_tampered_token_rejected(client: Client, user):
     c, _u = user
-    token = c.cookies["zf_token"]
+    token = c.cookies["zf_at"]
     parts = token.split(".")
     parts[-1] = "0" * len(parts[-1])
-    c.cookies["zf_token"] = ".".join(parts)
+    c.cookies["zf_at"] = ".".join(parts)
+    c.cookies.pop("zf_rt", None)  # 断掉续签退路，确认篡改本身被拒
     c.err("GET", "/api/v1/me", code=1100, http=401)
 
 

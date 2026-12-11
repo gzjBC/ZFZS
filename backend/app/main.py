@@ -30,6 +30,28 @@ from app.services.maintenance import maintain_catalog
 logger = logging.getLogger("app.main")
 FRONTEND_DIR = BACKEND_DIR.parent / "frontend"
 
+# 静态资源缓存策略
+# - 封面/素材：文件名即内容标识（<anime_id>.jpg），内容极少变，给 7 天强缓存，
+#   浏览器再次打开页面时直接用本地副本，连 304 往返都省掉。
+# - index.html：必须每次重验证（no-cache + ETag），否则改版后用户看不到新页面。
+COVER_CACHE = "public, max-age=604800"
+ASSET_CACHE = "public, max-age=2592000"
+HTML_CACHE = "no-cache"
+
+
+class CachedStaticFiles(StaticFiles):
+    """在 StaticFiles 响应上补 Cache-Control，不改动其流式发送逻辑（无额外中间件开销）。"""
+
+    def __init__(self, *args, cache_control: str = "", **kwargs):
+        super().__init__(*args, **kwargs)
+        self.cache_control = cache_control
+
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        if self.cache_control and response.status_code in (200, 304):
+            response.headers["Cache-Control"] = self.cache_control
+        return response
+
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
@@ -70,14 +92,22 @@ def create_app() -> FastAPI:
     # 由 db/download_covers.py 预先下到 static/covers，前端按 /static/covers/*.jpg 引用。
     static_dir = BACKEND_DIR / "static"
     if static_dir.is_dir():
-        app.mount("/static", StaticFiles(directory=static_dir), name="static")
+        app.mount(
+            "/static",
+            CachedStaticFiles(directory=static_dir, cache_control=COVER_CACHE),
+            name="static",
+        )
 
     if (FRONTEND_DIR / "index.html").is_file():
-        app.mount("/assets", StaticFiles(directory=FRONTEND_DIR / "assets"), name="assets")
+        app.mount(
+            "/assets",
+            CachedStaticFiles(directory=FRONTEND_DIR / "assets", cache_control=ASSET_CACHE),
+            name="assets",
+        )
 
         @app.get("/", include_in_schema=False)
         def frontend():
-            return FileResponse(FRONTEND_DIR / "index.html")
+            return FileResponse(FRONTEND_DIR / "index.html", headers={"Cache-Control": HTML_CACHE})
 
     # 兼容前端/脚本直接探 /health
     @app.get("/health", include_in_schema=False)
