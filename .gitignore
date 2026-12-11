@@ -1,19 +1,72 @@
-.agents/
-.claude/
-.playwright/
-.tmp/
-.venv/
-.venv.backup-*/
-.env
-.env.local
-.env.*
-!.env.example
-backups/
-exports/
-*.bundle
-node_modules/
+# ===== Python =====
 __pycache__/
 *.py[cod]
+*$py.class
+*.so
+.venv/
+venv/
+env/
+.uv/
 .pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+*.egg-info/
+dist/
+build/
+
+# ===== Node / 前端 =====
+node_modules/
+.pnpm-store/
+dist/
+dist-ssr/
+.vite/
+*.local
+npm-debug.log*
+pnpm-debug.log*
+yarn-error.log*
+.eslintcache
+
+# ===== 环境变量 / 密钥 =====
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+authtoken.txt
+**/authtoken.txt
+
+# ===== 数据库本地文件 =====
+*.db
+*.sqlite
+*.sqlite3
+
+# ===== 编辑器 / IDE =====
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# ===== 系统 =====
 .DS_Store
 Thumbs.db
+desktop.ini
+
+# ===== 会话临时目录（本机 agent 运行时产生） =====
+.agents/
+.tmp/
+
+# ===== 构建 / 导出产物 =====
+*.log
+output/
+tmp/
+
+# ===== 本地资料 / 工具二进制（不入库，跨设备各自安装） =====
+原型图/assets/Downloads/
+服务器/tools/
+**/.cache/
+*.db.bak*
+**/~$*
+**/covers/large/

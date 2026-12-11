@@ -1,0 +1,22 @@
+# 依赖与缓存（容器内重新安装）
+**/.venv/
+**/__pycache__/
+**/.pytest_cache/
+**/*.pyc
+
+# 密钥与本地环境
+**/.env
+**/.env.*
+!**/.env.example
+authtoken.txt
+
+# 数据库与备份（通过卷挂载，不打进镜像）
+**/*.db
+**/*.db-shm
+**/*.db-wal
+**/*.bak-*
+
+# 版本控制与临时文件
+.git/
+.tmp/
+**/.preview/

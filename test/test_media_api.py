@@ -1,0 +1,176 @@
+"""项目内看番契约与回归。"""
+
+from __future__ import annotations
+
+import sqlite3
+import struct
+
+import anyio.to_thread
+import httpx
+import pytest
+from app.core.config import settings
+from app.providers import mikan
+from conftest import TEST_DB, Client, create_anime, new_user
+
+
+def _mp4_bytes() -> bytes:
+    """足以验证容器检测和字节范围。真实解码另用浏览器测试。"""
+    return b"".join(
+        struct.pack(">I4s", 8 + len(body), kind) + body
+        for kind, body in [
+            (b"ftyp", b"isom"),
+            (b"moov", b"sample index"),
+            (b"mdat", b"sample data"),
+        ]
+    )
+
+
+@pytest.fixture
+def library(user, tmp_path, monkeypatch):
+    c, owner = user
+    monkeypatch.setattr(settings, "media_owner_user_id", owner["id"])
+    monkeypatch.setattr(settings, "media_root", str(tmp_path))
+    anime_id = create_anime(
+        {
+            "title": "媒体测试作品",
+            "status": "airing",
+            "total_episodes": 12,
+            "current_episodes": 8,
+            "broadcast_start_date": "2026-12-01",
+        }
+    )
+    return c, anime_id, tmp_path
+
+
+def _prefix(anime_id):
+    return f"/api/v1/media/animes/{anime_id}"
+
+
+def _attach(client, anime_id, root, filename="媒体测试作品 S01E01.mp4", episode_no=1):
+    video = root / filename
+    video.write_bytes(_mp4_bytes())
+    candidates = client.ok("GET", _prefix(anime_id) + "/candidates")["items"]
+    token = next(row["candidate_token"] for row in candidates if row["file_name"] == filename)
+    data = client.ok("PUT", _prefix(anime_id) + f"/episodes/{episode_no}", json={"candidate_token": token})
+    return video, token, data["id"]
+
+
+def test_scan_requires_confirmation_and_is_idempotent(library):
+    c, anime_id, root = library
+    prefix = _prefix(anime_id)
+    (root / "媒体测试作品 S01E02.mp4.part").write_bytes(_mp4_bytes())
+    (root / "媒体测试作品 S01E02.mp4").write_bytes(_mp4_bytes()[:-4])
+    (root / "媒体测试作品 [01-12].mp4").write_bytes(_mp4_bytes())
+    (root / "unknown.mp4").write_bytes(_mp4_bytes())
+    (root / "媒体测试作品 S01E01.mp4").write_bytes(_mp4_bytes())
+    candidates = c.ok("GET", prefix + "/candidates")["items"]
+    assert len(candidates) == 3
+    assert c.ok("GET", prefix)["episodes"] == []
+    assert next(row for row in candidates if row["collection"])["suggested_episode"] is None
+    assert next(row for row in candidates if row["file_name"] == "unknown.mp4")["suggested_anime"] is None
+    identified = next(row for row in candidates if row["suggested_episode"] == 1)
+    token = identified["candidate_token"]
+    first = c.ok("PUT", prefix + "/episodes/1", json={"candidate_token": token})
+    second = c.ok("PUT", prefix + "/episodes/1", json={"candidate_token": token})
+    assert first == second
+    assert len(c.ok("GET", prefix)["episodes"]) == 1
+    assert str(root) not in str(c.ok("GET", prefix))
+
+
+def test_owner_range_subtitles_and_file_moved(library, monkeypatch):
+    c, anime_id, root = library
+    path, token, episode_id = _attach(c, anime_id, root)
+    path.with_suffix(".vtt").write_bytes(b"WEBVTT\n")
+    url = f"/api/v1/media/episodes/{episode_id}"
+    outsider, _ = new_user()
+    outsider.err("GET", _prefix(anime_id) + "/candidates", code=1002, http=404)
+    outsider.err("GET", url + "/video", code=1002, http=404)
+    outsider.err("PUT", url + "/progress", code=1002, http=404, json={"position_ms": 500, "revision": 1})
+    Client().err("GET", url + "/video", code=1100, http=401)
+    c.err(
+        "PUT", _prefix(anime_id) + "/episodes/2", code=1003, http=409, json={"candidate_token": token + "x"}
+    )
+
+    async def in_thread(func, *args, **_kwargs):
+        return func(*args)
+
+    # 同步 ASGI 测试驱动不创建事件循环。保留真实 FileResponse 及 Range 处理。
+    monkeypatch.setattr(anyio.to_thread, "run_sync", in_thread)
+    video = c.get(url + "/video", headers={"Range": "bytes=0-7"})
+    assert video.status == 206 and video.body == path.read_bytes()[:8]
+    assert dict(video.headers)["content-type"] == "video/mp4"
+    assert dict(video.headers)["content-range"] == f"bytes 0-7/{path.stat().st_size}"
+    subtitle = c.get(url + "/subtitle")
+    assert subtitle.status == 200 and subtitle.body == b"WEBVTT\n"
+
+    path.rename(root / "moved.mp4")
+    c.err("GET", url + "/video", code=1002, http=404)
+    assert not c.ok("GET", _prefix(anime_id))["episodes"][0]["available"]
+
+
+def test_resume_is_per_episode_and_does_not_change_track(library):
+    c, anime_id, root = library
+    track = c.ok("POST", "/api/v1/tracks", json={"anime_id": anime_id, "status": "wanted"})
+    _, _, first = _attach(c, anime_id, root)
+    _, _, second = _attach(c, anime_id, root, "媒体测试作品 S01E02.mp4", 2)
+    url = f"/api/v1/media/episodes/{second}/progress"
+    saved = c.ok("PUT", url, json={"position_ms": 4000, "revision": 1})
+    assert saved == {"position_ms": 4000, "revision": 2}
+    c.err("PUT", url, code=1003, http=409, json={"position_ms": 2000, "revision": 1})
+    episodes = c.ok("GET", _prefix(anime_id))["episodes"]
+    assert [(item["id"], item["position_ms"]) for item in episodes] == [(first, 0), (second, 4000)]
+    actual = c.ok("GET", f"/api/v1/tracks/{track['id']}")
+    assert actual["watched_episodes"] == 0 and actual["status"] == "wanted"
+
+
+def test_reassociate_file_leaves_media_intact_and_resets_offset(library):
+    c, anime_id, root = library
+    first, _, episode_id = _attach(c, anime_id, root)
+    c.ok("PUT", f"/api/v1/media/episodes/{episode_id}/progress", json={"position_ms": 2500, "revision": 1})
+    replacement, _, again = _attach(c, anime_id, root, "another.mp4")
+    assert episode_id == again
+    assert first.is_file() and replacement.is_file()
+    episode = c.ok("GET", _prefix(anime_id))["episodes"][0]
+    assert episode["position_ms"] == 0 and episode["revision"] == 3
+
+
+def test_mikan_versions_collection_and_cached_degradation(library, monkeypatch):
+    c, anime_id, root = library
+    _attach(c, anime_id, root)
+    prefix = _prefix(anime_id)
+    items = []
+    for i, title in enumerate(["[Alpha] 示例 S01E01", "[Beta] 示例 [01]", "[Alpha] 示例 [01-12Fin]"]):
+        items.append(f"""<item><title>{title}</title>
+          <torrent xmlns="https://mikanani.me/0.1/"><pubDate>2026-12-10T12:00:00Z</pubDate></torrent>
+          <enclosure type="application/x-bittorrent" length="123456" url="https://mikanani.me/Download/{i}.torrent"/>
+        </item>""")
+    feed = ("<rss><channel>" + "".join(items) + "</channel></rss>").encode()
+    monkeypatch.setattr(mikan, "fetch_releases", lambda _: mikan.parse_feed(feed))
+    c.err(
+        "PUT",
+        prefix + "/source",
+        code=1001,
+        json={"source": "https://example.com/RSS/Bangumi?bangumiId=4132"},
+    )
+    c.ok("PUT", prefix + "/source", json={"source": "https://mikanani.me/Home/Bangumi/4132"})
+    ready = c.ok("GET", prefix + "/resources")
+    assert ready["status"] == "ready"
+    assert [(item["episode_no"], item["collection"], item["group"]) for item in ready["items"]] == [
+        (1, False, "Alpha"),
+        (1, False, "Beta"),
+        (None, True, "Alpha"),
+    ]
+    with sqlite3.connect(TEST_DB) as db:
+        db.execute(
+            "UPDATE media_sources SET fetched_at='2000-01-01T00:00:00Z', attempted_at='2000-01-01T00:00:00Z' "
+            "WHERE anime_id=?",
+            (anime_id,),
+        )
+
+    def timeout(_):
+        raise httpx.ReadTimeout("mock timed out")
+
+    monkeypatch.setattr(mikan, "fetch_releases", timeout)
+    fallback = c.ok("GET", prefix + "/resources")
+    assert fallback["status"] == "stale" and fallback["items"] == ready["items"]
+    assert c.ok("GET", prefix)["episodes"][0]["available"]

@@ -1,0 +1,13 @@
+# 数据库文件与 WAL 附属文件不入库（数据库设计.md §12.5）
+*.db
+*.db-wal
+*.db-shm
+
+# 本地密钥（含 BANGUMI_TOKEN / DEEPSEEK_API_KEY / SECRET_KEY），只提交 .env.example
+.env
+.env.local
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/

@@ -1,0 +1,2438 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>追番助手 · 高保真原型 v2（16 路由）</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%237b6cff'/%3E%3Cpath d='M13 10l10 6-10 6z' fill='white'/%3E%3C/svg%3E">
+<style>
+/* ============ 基础与变量 ============ */
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#0d0f17; --bg-2:#11141e; --surface:#161a27; --surface-2:#1c2130; --surface-3:#242b3e;
+  --border:#283047; --border-soft:#1f2638; --text:#eef0f8; --text-2:#a9b1c7; --text-3:#69708c;
+  --primary:#7b6cff; --primary-2:#9d93ff; --primary-dim:rgba(123,108,255,.13);
+  --pink:#ff6b9d; --blue:#5b8def; --green:#34d399; --amber:#fbbf24; --red:#f87171;
+  --r:12px; --r-sm:8px; --nav-h:64px; --shadow:0 14px 44px rgba(0,0,0,.45);
+}
+body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;font-size:14px;line-height:1.6;-webkit-font-smoothing:antialiased}
+img{display:block;max-width:100%}
+button{font-family:inherit;cursor:pointer;border:none;background:none;color:inherit}
+input,select,textarea{font-family:inherit}
+a{color:inherit;text-decoration:none}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-thumb{background:#2c3550;border-radius:8px}
+::-webkit-scrollbar-track{background:transparent}
+.wrap{max-width:1440px;margin:0 auto;padding:0 32px}
+.section-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px}
+.section-title{font-size:20px;font-weight:700;display:flex;align-items:center;gap:10px}
+.section-title::before{content:"";width:4px;height:18px;border-radius:3px;background:var(--primary)}
+.more-link{color:var(--text-2);font-size:13px;display:flex;align-items:center;gap:5px;transition:color .2s;cursor:pointer}
+.more-link:hover{color:var(--primary-2)}
+.svg-icon{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+/* ============ 通用控件 ============ */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:38px;padding:0 18px;border-radius:var(--r-sm);font-size:14px;font-weight:600;transition:all .18s;border:1px solid transparent;white-space:nowrap}
+.btn-primary{background:var(--primary);color:#fff}
+.btn-primary:hover{background:var(--primary-2)}
+.btn-ghost{background:var(--surface-2);border-color:var(--border);color:var(--text-2)}
+.btn-ghost:hover{color:var(--text);border-color:var(--primary)}
+.btn-block{width:100%;height:44px;font-size:15px}
+.btn-sm{height:30px;padding:0 12px;font-size:12.5px}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.chip{display:inline-flex;align-items:center;height:24px;padding:0 10px;border-radius:20px;font-size:12px;background:var(--surface-3);color:var(--text-2);border:1px solid transparent;transition:all .15s;cursor:pointer;user-select:none}
+.chip:hover{border-color:var(--primary);color:var(--text)}
+.chip.on{background:var(--primary-dim);color:var(--primary-2);border-color:var(--primary)}
+.field{margin-bottom:18px}
+.field label{display:block;font-size:13px;color:var(--text-2);margin-bottom:7px;font-weight:600}
+.input{width:100%;height:44px;background:var(--bg-2);border:1px solid var(--border);border-radius:var(--r-sm);padding:0 14px;color:var(--text);font-size:14px;outline:none;transition:border .18s}
+.input:focus{border-color:var(--primary)}
+.input::placeholder{color:var(--text-3)}
+.input.err{border-color:var(--red)}
+.field-err{color:var(--red);font-size:12px;margin-top:6px;display:none}
+.field-err.show{display:block}
+.badge{position:absolute;top:8px;left:8px;z-index:2;font-size:11px;font-weight:700;padding:3px 9px;border-radius:6px;backdrop-filter:blur(4px)}
+.badge.wanted{background:rgba(91,141,239,.9);color:#fff}
+.badge.watching{background:rgba(123,108,255,.92);color:#fff}
+.badge.completed{background:rgba(52,211,153,.92);color:#06281c}
+.badge.dropped{background:rgba(120,126,148,.92);color:#fff}
+
+/* 进度条 */
+.progress{height:7px;border-radius:6px;background:var(--surface-3);overflow:hidden;position:relative}
+.progress > i{display:block;height:100%;border-radius:6px;background:linear-gradient(90deg,var(--primary),var(--primary-2));position:relative;transition:width .4s}
+.progress > i::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(45deg,rgba(255,255,255,.16) 0 3px,transparent 3px 7px)}
+.progress.unknown > i{background:repeating-linear-gradient(45deg,var(--primary) 0 8px,var(--surface-3) 8px 16px)}
+.progress-text{font-size:12px;color:var(--text-3);margin-top:6px;display:flex;justify-content:space-between;gap:8px}
+
+/* ============ 顶部导航 ============ */
+.nav{position:sticky;top:0;z-index:100;height:var(--nav-h);background:rgba(13,15,23,.86);backdrop-filter:blur(12px);border-bottom:1px solid var(--border-soft)}
+.nav-inner{height:100%;display:flex;align-items:center;gap:30px;max-width:1440px;margin:0 auto;padding:0 32px}
+.logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:18px;letter-spacing:.5px;cursor:pointer}
+.logo-mark{width:32px;height:32px;border-radius:9px;background:var(--primary);display:flex;align-items:center;justify-content:center}
+.nav-links{display:flex;gap:4px;flex:1}
+.nav-link{height:38px;padding:0 16px;display:flex;align-items:center;font-size:14.5px;color:var(--text-2);border-radius:var(--r-sm);font-weight:600;transition:all .18s;position:relative;cursor:pointer}
+.nav-link:hover{color:var(--text);background:var(--surface-2)}
+.nav-link.active{color:var(--primary-2)}
+.nav-link.active::after{content:"";position:absolute;bottom:-1px;left:16px;right:16px;height:2px;background:var(--primary);border-radius:2px}
+.nav-right{display:flex;align-items:center;gap:10px}
+.icon-btn{width:38px;height:38px;border-radius:var(--r-sm);display:flex;align-items:center;justify-content:center;color:var(--text-2);position:relative;transition:all .18s;cursor:pointer}
+.icon-btn:hover{background:var(--surface-2);color:var(--text)}
+.icon-btn .dot{position:absolute;top:6px;right:5px;min-width:16px;height:16px;padding:0 4px;border-radius:9px;background:var(--pink);color:#fff;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.nav-search{display:flex;align-items:center;justify-content:center;background:var(--surface-2);border:1px solid var(--border-soft);border-radius:var(--r-sm);height:38px;width:38px;overflow:hidden;flex-shrink:0;transition:width .25s,border-color .2s}
+.nav-search.open{width:230px;justify-content:flex-start;border-color:var(--primary)}
+.nav-search input{background:none;border:none;outline:none;color:var(--text);font-size:13.5px;width:0;padding:0;opacity:0;transition:width .25s,padding .25s,opacity .18s}
+.nav-search.open input{width:160px;padding:0 8px;opacity:1}
+.avatar-btn{display:flex;align-items:center;gap:9px;height:38px;padding:0 8px 0 4px;border-radius:var(--r-sm);transition:background .18s;cursor:pointer}
+.avatar-btn:hover{background:var(--surface-2)}
+.avatar{width:32px;height:32px;border-radius:50%;background:linear-gradient(135deg,var(--pink),var(--primary));display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;color:#fff}
+.dropdown{position:absolute;top:calc(100% + 8px);right:0;width:200px;background:var(--surface-2);border:1px solid var(--border);border-radius:var(--r);box-shadow:var(--shadow);padding:6px;display:none;z-index:200}
+.dropdown.show{display:block}
+.dropdown .dd-item{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:var(--r-sm);font-size:13.5px;color:var(--text-2);cursor:pointer;transition:all .15s}
+.dropdown .dd-item:hover{background:var(--surface-3);color:var(--text)}
+.dropdown .dd-sep{height:1px;background:var(--border-soft);margin:5px 8px}
+.dd-user{padding:10px 12px 8px}
+.dd-user b{display:block;font-size:14px}
+.dd-user span{font-size:12px;color:var(--text-3)}
+.rel{position:relative}
+.nav-auth{display:flex;align-items:center;gap:8px}
+.menu-btn{display:none}
+
+/* ============ 登录注册页 ============ */
+.auth-view{position:relative;min-height:100vh;overflow:hidden;background:#0a0c14}
+.login-bg{position:absolute;inset:0;background:url("assets/login-bg.jpg") center/cover no-repeat}
+.login-mask{position:absolute;inset:0;background:linear-gradient(90deg,rgba(8,10,18,.82) 0%,rgba(8,10,18,.55) 45%,rgba(8,10,18,.72) 100%)}
+.login-top{position:relative;z-index:3;height:80px;display:flex;align-items:center;max-width:1440px;margin:0 auto;padding:0 40px}
+.login-box{position:relative;z-index:3;min-height:calc(100vh - 80px);display:flex;align-items:center;justify-content:flex-end;max-width:1440px;margin:0 auto;padding:0 120px 40px}
+.auth-card{width:440px;background:rgba(17,20,32,.92);border:1px solid var(--border);border-radius:16px;padding:34px 36px 30px;box-shadow:var(--shadow)}
+.auth-tabs{display:flex;gap:28px;margin-bottom:28px;border-bottom:1px solid var(--border-soft)}
+.auth-tab{padding:0 4px 14px;font-size:16px;font-weight:700;color:var(--text-3);position:relative;transition:color .2s;cursor:pointer}
+.auth-tab.on{color:var(--text)}
+.auth-tab.on::after{content:"";position:absolute;bottom:-1px;left:0;right:0;height:2.5px;background:var(--primary);border-radius:2px}
+.auth-tip{background:var(--primary-dim);border:1px solid var(--primary);color:var(--primary-2);border-radius:var(--r-sm);padding:10px 14px;font-size:13px;margin-bottom:18px;display:none}
+.auth-tip.show{display:block}
+.auth-foot{text-align:center;margin-top:20px;font-size:13px;color:var(--text-3)}
+.auth-foot a{color:var(--primary-2);cursor:pointer}
+.login-hero{position:absolute;z-index:2;left:90px;top:50%;transform:translateY(-50%);max-width:430px}
+.login-hero h1{font-size:40px;line-height:1.25;font-weight:800;margin-bottom:16px}
+.login-hero h1 em{font-style:normal;color:var(--primary-2)}
+.login-hero p{color:var(--text-2);font-size:15px;line-height:1.9}
+
+/* ============ 首页 ============ */
+.hero{display:grid;grid-template-columns:1fr 300px;gap:20px;margin:28px 0 44px}
+.hero-main{position:relative;border-radius:var(--r);overflow:hidden;min-height:440px;cursor:pointer}
+.hero-main img{width:100%;height:100%;object-fit:cover;position:absolute;inset:0}
+/* 右下角压暗：左侧留出画面主体，文字区在右下才好读 */
+.hero-grad{position:absolute;inset:0;background:
+  linear-gradient(90deg,rgba(10,12,20,0) 38%,rgba(10,12,20,.55) 72%,rgba(10,12,20,.92) 100%),
+  linear-gradient(180deg,rgba(10,12,20,0) 45%,rgba(10,12,20,.88) 100%)}
+.hero-info{position:absolute;right:40px;bottom:32px;left:auto;max-width:min(50%,560px);z-index:2}
+.hero-info h2{font-size:29px;font-weight:800;margin-bottom:10px;line-height:1.25}
+.hero-meta{display:flex;align-items:center;gap:12px;margin-bottom:12px;flex-wrap:wrap}
+.score-pill{display:inline-flex;align-items:center;gap:5px;background:rgba(251,191,36,.16);color:var(--amber);font-weight:700;padding:4px 10px;border-radius:7px;font-size:13px}
+/* 简介最多 3 行，超出省略（完整简介在详情页看） */
+.hero-info p{color:var(--text-2);font-size:13.5px;line-height:1.72;margin-bottom:16px;
+  display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.hero-side{display:flex;flex-direction:column;gap:16px}
+.sub-card{flex:1;display:flex;gap:14px;background:var(--surface);border:1px solid var(--border-soft);border-radius:var(--r);padding:12px;cursor:pointer;transition:all .2s;min-height:0}
+.sub-card:hover{border-color:var(--primary);transform:translateY(-2px)}
+.sub-card img{width:74px;height:100px;border-radius:var(--r-sm);object-fit:cover;flex-shrink:0}
+.sub-info{min-width:0;display:flex;flex-direction:column;justify-content:center}
+.sub-info h4{font-size:14.5px;font-weight:700;margin-bottom:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sub-info .sub-meta{font-size:12px;color:var(--text-3);margin-bottom:7px}
+.block{margin-bottom:46px}
+.grid{display:grid;gap:20px}
+.grid-6{grid-template-columns:repeat(6,1fr)}
+.grid-5{grid-template-columns:repeat(5,1fr)}
+.grid-4{grid-template-columns:repeat(4,1fr)}
+.grid-3{grid-template-columns:repeat(3,1fr)}
+.grid-2{grid-template-columns:repeat(2,1fr)}
+.anime-card{background:var(--surface);border:1px solid var(--border-soft);border-radius:var(--r);overflow:hidden;transition:all .2s;display:flex;flex-direction:column}
+.anime-card:hover{border-color:var(--primary);transform:translateY(-3px)}
+.cover{position:relative;aspect-ratio:3/4;overflow:hidden;cursor:pointer}
+.cover img{width:100%;height:100%;object-fit:cover;transition:transform .35s}
+.anime-card:hover .cover img{transform:scale(1.05)}
+.cover .score{position:absolute;right:8px;bottom:8px;background:rgba(10,12,20,.78);color:var(--amber);font-size:12px;font-weight:700;padding:3px 8px;border-radius:6px}
+.card-body{padding:12px 13px 14px;display:flex;flex-direction:column;gap:8px;flex:1}
+.card-body h4{font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+.card-sub{font-size:11.5px;color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card-tags{display:flex;gap:5px;flex-wrap:wrap}
+.card-tags .chip{height:21px;padding:0 8px;font-size:11px;cursor:default}
+.card-tags .chip:hover{border-color:transparent;color:var(--text-2)}
+.card-status{font-size:11.5px;color:var(--text-2);display:flex;align-items:center;gap:6px}
+.card-status .st{width:6px;height:6px;border-radius:50%;flex-shrink:0}
+.st-airing{background:var(--pink)} .st-completed{background:var(--green)} .st-upcoming{background:var(--blue)} .st-stalled{background:var(--amber)}
+.mini-track{margin-top:auto}
+
+/* 本周更新 */
+.week-list{display:flex;flex-direction:column;gap:10px}
+.week-item{display:flex;align-items:center;gap:16px;background:var(--surface);border:1px solid var(--border-soft);border-radius:var(--r);padding:12px 18px;transition:all .2s}
+.week-item:hover{border-color:var(--primary)}
+.week-item img{width:48px;height:64px;border-radius:7px;object-fit:cover;cursor:pointer}
+.week-main{flex:1;min-width:0;cursor:pointer}
+.week-main h4{font-size:14.5px;font-weight:700;margin-bottom:3px}
+.week-main span{font-size:12.5px;color:var(--text-3)}
+.week-time{font-size:12.5px;color:var(--pink);font-weight:600;width:96px;text-align:center}
+
+/* 新番速览 · 按放送日分栏（周一到周日 7 列并排） */
+.wd-board{display:grid;grid-template-columns:repeat(7,1fr);gap:12px}
+.wd-col{background:var(--surface);border:1px solid var(--border-soft);border-radius:var(--r);padding:10px 9px;min-width:0;display:flex;flex-direction:column}
+.wd-col.is-today{border-color:var(--primary)}
+.wd-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:7px;padding-bottom:7px;border-bottom:1px solid var(--border-soft)}
+.wd-name{font-size:12.5px;font-weight:700;color:var(--text-2)}
+.wd-col.is-today .wd-name{color:var(--primary)}
+.wd-count{font-size:10.5px;color:var(--text-3)}
+.wd-row{display:flex;gap:8px;align-items:center;padding:5px 3px;margin:0 -3px;border-radius:7px;cursor:pointer;transition:background .15s}
+.wd-row:hover{background:rgba(255,255,255,.05)}
+.wd-row img{width:30px;height:40px;border-radius:5px;object-fit:cover;flex-shrink:0;background:var(--bg)}
+.wd-row-t{min-width:0;flex:1}
+.wd-row-t h5{font-size:11.5px;font-weight:600;line-height:1.32;margin:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.wd-row-t span{font-size:10px;color:var(--text-3);display:block;margin-top:1px}
+.wd-more{font-size:10.5px;color:var(--text-3);text-align:center;padding-top:6px;margin-top:auto}
+
+/* 登录引导卡 / 空态 */
+.login-prompt{grid-column:1/-1;background:var(--surface);border:1px dashed var(--border);border-radius:var(--r);padding:44px;text-align:center}
+.login-prompt h4{font-size:17px;margin-bottom:8px}
+.login-prompt p{color:var(--text-3);font-size:13px;margin-bottom:18px}
+.empty{grid-column:1/-1;background:var(--surface);border:1px solid var(--border-soft);border-radius:var(--r);padding:56px 30px;text-align:center}
+.empty svg{width:52px;height:52px;color:var(--text-3);margin:0 auto 14px}
+.empty h4{font-size:16px;margin-bottom:8px}
+.empty p{color:var(--text-3);font-size:13px;margin-bottom:18px}
+
+/* ============ 列表页 ============ */
+.page-head{padding:30px 0 22px;display:flex;align-items:flex-end;justify-content:space-between;gap:20px;flex-wrap:wrap}
+.page-head h1{font-size:26px;font-weight:800;margin-bottom:8px}
+.page-head p{color:var(--text-3);font-size:13.5px}
+.tabs-bar{display:flex;align-items:center;gap:6px;border-bottom:1px solid var(--border-soft);margin-bottom:24px;flex-wrap:wrap}
+.seg-tab{padding:11px 18px;font-size:14px;font-weight:600;color:var(--text-3);position:relative;transition:color .2s;cursor:pointer}
+.seg-tab:hover{color:var(--text)}
+.seg-tab.on{color:var(--primary-2)}
+.seg-tab.on::after{content:"";position:absolute;bottom:-1px;left:10px;right:10px;height:2.5px;background:var(--primary);border-radius:2px}
+.seg-tab .cnt{display:inline-flex;min-width:19px;height:19px;padding:0 5px;border-radius:10px;background:var(--surface-3);font-size:11px;align-items:center;justify-content:center;margin-left:6px}
+.seg-tab.on .cnt{background:var(--primary-dim);color:var(--primary-2)}
+.toolbar{display:flex;align-items:center;gap:14px;margin-bottom:24px;flex-wrap:wrap}
+.search-box{flex:1;max-width:380px;position:relative}
+.search-box svg{position:absolute;left:13px;top:50%;transform:translateY(-50%);width:16px;height:16px;color:var(--text-3)}
+.search-box input{width:100%;height:40px;background:var(--surface);border:1px solid var(--border);border-radius:var(--r-sm);padding:0 14px 0 38px;color:var(--text);font-size:13.5px;outline:none}
+.search-box input:focus{border-color:var(--primary)}
+.select{height:40px;background:var(--surface);border:1px solid var(--border);border-radius:var(--r-sm);padding:0 32px 0 14px;color:var(--text-2);font-size:13.5px;outline:none;cursor:pointer;appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23a9b1c7' stroke-width='2.5'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center}
+.track-card .quick{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+.track-card .quick .btn-sm{flex:1;padding:0 6px}
+.next-info{font-size:11.5px;color:var(--text-3);display:flex;align-items:center;gap:5px}
+.next-info b{color:var(--pink);font-weight:600}
+
+.lib-layout{padding:0 0 50px}
+/* 全部番剧：顶部横向筛选条（原为左侧 248px 竖栏） */
+.filter-bar{background:var(--surface);border:1px solid var(--border-soft);border-radius:var(--r);padding:15px 18px 11px;margin:20px 0 20px;display:flex;flex-direction:column;gap:9px}
+.filter-row{display:flex;align-items:flex-start;gap:14px}
+.filter-dim{flex:0 0 46px;font-size:12.5px;font-weight:700;color:var(--text-3);line-height:26px;letter-spacing:.4px}
+.chips{display:flex;flex-wrap:wrap;gap:7px;flex:1;min-width:0}
+.chip{display:inline-flex;align-items:center;height:26px;padding:0 12px;border:1px solid var(--border-soft);border-radius:999px;font-size:13px;color:var(--text-2);background:var(--surface-2);cursor:pointer;white-space:nowrap;transition:all .15s;user-select:none;line-height:1}
+.chip:hover{border-color:var(--primary);color:var(--text)}
+.chip input{display:none}
+.chip.on{background:var(--primary-dim);border-color:var(--primary);color:var(--primary-2);font-weight:600}
+.filter-foot{display:flex;align-items:center;gap:12px;margin-top:2px;padding-top:9px;border-top:1px dashed var(--border-soft)}
+.filter-foot .btn{height:29px;padding:0 14px;font-size:12.5px}
+.filter-tip{font-size:12.5px;color:var(--text-3)}
+.tag-cloud{display:flex;flex-wrap:wrap;gap:7px}
+.lib-toolbar{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;gap:14px;flex-wrap:wrap}
+.result-count{font-size:13.5px;color:var(--text-3)}
+.result-count b{color:var(--text-2)}
+.lib-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:20px}
+.track-btn{width:100%;height:34px;border-radius:var(--r-sm);font-size:13px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:6px;transition:all .18s;border:1px solid var(--primary);cursor:pointer}
+.track-btn.add{background:var(--primary-dim);color:var(--primary-2)}
+.track-btn.add:hover{background:var(--primary);color:#fff}
+.track-btn.done{background:var(--surface-3);color:var(--text-2);border-color:var(--border)}
+.track-btn.done:hover{border-color:var(--primary);color:var(--text)}
+
+.pop-menu{position:fixed;z-index:300;min-width:180px;background:var(--surface-2);border:1px solid var(--border);border-radius:var(--r);box-shadow:var(--shadow);padding:6px;display:none}
+.pop-menu.show{display:block}
+.pop-menu .pm-item{padding:9px 12px;border-radius:var(--r-sm);font-size:13px;color:var(--text-2);cursor:pointer;display:flex;align-items:center;gap:9px}
+.pop-menu .pm-item:hover{background:var(--surface-3);color:var(--text)}
+.pop-menu .pm-item.danger{color:var(--red)}
+
+.pagination{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:36px;flex-wrap:wrap}
+.page-btn{min-width:36px;height:36px;padding:0 10px;border-radius:var(--r-sm);background:var(--surface);border:1px solid var(--border-soft);color:var(--text-2);font-size:13px;display:flex;align-items:center;justify-content:center;transition:all .15s;cursor:pointer}
+.page-btn:hover:not(:disabled){border-color:var(--primary);color:var(--text)}
+.page-btn.cur{background:var(--primary);color:#fff;border-color:var(--primary)}
+.page-btn:disabled{opacity:.4;cursor:not-allowed}
+.footer{border-top:1px solid var(--border-soft);background:var(--bg-2);padding:40px 0 28px;margin-top:60px}
+.footer-grid{display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr;gap:30px;margin-bottom:28px}
+.footer h5{font-size:13.5px;font-weight:700;margin-bottom:13px;color:var(--text-2)}
+.footer p,.footer a{font-size:13px;color:var(--text-3);line-height:2;cursor:pointer}
+.footer a:hover{color:var(--primary-2)}
+.footer-bottom{border-top:1px solid var(--border-soft);padding-top:20px;display:flex;justify-content:space-between;font-size:12px;color:var(--text-3);gap:12px;flex-wrap:wrap}
+
+/* ============ 详情页 ============ */
+.detail-grid{display:grid;grid-template-columns:300px 1fr;gap:34px;padding:30px 0 40px;align-items:start}
+.detail-cover{position:relative;border-radius:14px;overflow:hidden;border:1px solid var(--border-soft)}
+.detail-cover img{width:100%;aspect-ratio:3/4;object-fit:cover}
+.detail-title h1{font-size:30px;font-weight:800;line-height:1.25}
+.detail-title .orig{color:var(--text-3);font-size:14px;margin:6px 0 14px}
+.detail-tags{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:16px}
+.info-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;padding:18px;background:var(--surface);border:1px solid var(--border-soft);border-radius:12px;margin:18px 0}
+.info-grid .k{font-size:11.5px;color:var(--text-3);margin-bottom:3px}
+.info-grid .v{font-size:13.5px;font-weight:600}
+.synopsis{color:var(--text-2);font-size:13.5px;line-height:1.9;margin:6px 0 18px}
+.track-zone{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:18px;margin-top:6px}
+.tz-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;gap:12px;flex-wrap:wrap}
+.tz-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.detail-bar{position:fixed;left:0;right:0;bottom:0;z-index:90;background:rgba(13,15,23,.95);border-top:1px solid var(--border);backdrop-filter:blur(10px);padding:12px 0}
+.detail-bar .inner{max-width:1440px;margin:0 auto;padding:0 32px;display:flex;align-items:center;justify-content:flex-end;gap:14px}
+.detail-bar .tip{flex:1;font-size:12.5px;color:var(--text-3)}
+.page-pad{padding-bottom:90px}
+
+/* ============ 个人中心 / 统计 / 设置 ============ */
+.me-head{display:flex;align-items:center;gap:18px;background:var(--surface);border:1px solid var(--border-soft);border-radius:14px;padding:22px;margin-bottom:24px;flex-wrap:wrap}
+.me-head .avatar{width:56px;height:56px;font-size:20px}
+.me-head .meta{flex:1;min-width:180px}
+.me-head .meta b{font-size:19px}
+.me-head .meta div{font-size:12.5px;color:var(--text-3);margin-top:3px}
+.stat-cards{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:26px}
+.stat-card{background:var(--surface);border:1px solid var(--border-soft);border-radius:12px;padding:18px;cursor:pointer;transition:all .18s}
+.stat-card:hover{border-color:var(--primary);transform:translateY(-2px)}
+.stat-card .k{font-size:12.5px;color:var(--text-3);margin-bottom:6px}
+.stat-card b{font-size:26px;font-weight:800}
+.entry-list{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.entry{background:var(--surface);border:1px solid var(--border-soft);border-radius:12px;padding:16px;display:flex;align-items:center;gap:12px;cursor:pointer;transition:all .18s;font-size:13.5px}
+.entry:hover{border-color:var(--primary);color:var(--text)}
+.quarter-group{margin-bottom:34px}
+.quarter-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.quarter-head h3{font-size:17px;font-weight:700}
+.badge-count{font-size:12.5px;color:var(--text-3)}
+.setting-row{display:flex;justify-content:space-between;align-items:center;gap:18px;padding:18px 20px;background:var(--surface);border:1px solid var(--border-soft);border-radius:12px;flex-wrap:wrap}
+.switch{width:46px;height:26px;border-radius:14px;background:var(--surface-3);position:relative;transition:.2s;cursor:pointer;flex-shrink:0}
+.switch::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:.2s}
+.switch.on{background:var(--primary)} .switch.on::after{left:23px}
+.form-card{background:var(--surface);border:1px solid var(--border-soft);border-radius:14px;padding:24px;max-width:520px;margin-bottom:22px}
+.form-card h3{font-size:16px;margin-bottom:16px}
+.bar-row{margin-bottom:16px}
+.bar-row .bar-top{display:flex;justify-content:space-between;font-size:12.5px;color:var(--text-2);margin-bottom:6px}
+.bar{height:8px;background:var(--surface-3);border-radius:6px;overflow:hidden}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--primary),var(--primary-2))}
+.hint{font-size:12.5px;color:var(--text-3);margin-top:10px;line-height:1.8}
+.banner{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text-3);padding:8px 0 0}
+
+/* ============ 提醒 / 日历 / 发现 ============ */
+.notif-item{display:flex;gap:14px;align-items:center;background:var(--surface);border:1px solid var(--border-soft);border-radius:12px;padding:14px;margin-bottom:10px;cursor:pointer;transition:all .18s}
+.notif-item:hover{border-color:var(--primary)}
+.notif-item.unread{border-color:rgba(123,108,255,.55);background:linear-gradient(90deg,var(--primary-dim),var(--surface) 55%)}
+.notif-item img{width:44px;height:58px;border-radius:7px;object-fit:cover}
+.notif-main{flex:1;min-width:0}
+.notif-main h4{font-size:14px;margin-bottom:3px}
+.notif-main div{font-size:12.5px;color:var(--text-3)}
+.unread-flag{font-size:11px;color:var(--primary-2);border:1px solid var(--primary);border-radius:999px;padding:1px 8px;flex-shrink:0}
+.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:14px}
+.cal-col{background:var(--surface);border:1px solid var(--border-soft);border-radius:12px;padding:12px;min-height:160px}
+.cal-col.today{border-color:var(--primary);box-shadow:0 0 0 1px var(--primary) inset}
+.cal-col h5{font-size:13px;margin-bottom:10px;color:var(--text-2);display:flex;justify-content:space-between}
+.cal-item{padding:8px 9px;border-radius:8px;background:var(--surface-2);margin-bottom:8px;font-size:12.5px;cursor:pointer;line-height:1.5}
+.cal-item b{display:block;font-size:12.5px}
+.cal-item span{color:var(--text-3);font-size:11.5px}
+.cal-item .upd{color:var(--pink)}
+.hot-row{display:flex;align-items:center;gap:14px;padding:12px 14px;border-radius:12px;background:var(--surface);border:1px solid var(--border-soft);margin-bottom:10px;cursor:pointer;transition:all .18s}
+.hot-row:hover{border-color:var(--primary)}
+.hot-row img{width:46px;height:60px;border-radius:7px;object-fit:cover}
+.hot-main{flex:1;min-width:0}
+.hot-main h4{font-size:14px;margin-bottom:2px}
+.hot-main div{font-size:12px;color:var(--text-3)}
+.rank{width:28px;height:28px;border-radius:8px;background:var(--surface-3);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;flex-shrink:0}
+.rank.top{background:var(--primary);color:#fff}
+/* hot-row 是横向 flex，卡片式的 100% 宽按钮会把标题挤成逐字换行，这里改成定宽 */
+.hot-row .track-btn{width:auto;min-width:104px;padding:0 14px;flex:0 0 auto}
+.notice{background:var(--primary-dim);border:1px solid rgba(123,108,255,.35);border-radius:10px;padding:11px 14px;font-size:12.5px;color:var(--primary-2);margin-bottom:18px}
+
+/* ============ AI 口味推荐 ============ */
+.ai-top{display:grid;grid-template-columns:1.2fr .8fr;gap:18px;margin-bottom:24px;align-items:start}
+.ai-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:22px 24px}
+.ai-card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+.ai-card-head h3{font-size:15px;font-weight:700;display:flex;align-items:center;gap:8px}
+.ai-card-head h3::before{content:"";width:3px;height:15px;border-radius:2px;background:var(--primary)}
+.ai-summary{font-size:14px;line-height:1.95;color:var(--text-2)}
+.ai-summary strong{color:var(--text);font-weight:600}
+.ai-tags{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.ai-tags .chip{cursor:default;font-size:12px}
+.ai-counts{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.ai-count{background:var(--surface-2);border:1px solid var(--border-soft);border-radius:10px;padding:14px 10px;text-align:center}
+.ai-count b{display:block;font-size:22px;line-height:1.3;font-variant-numeric:tabular-nums}
+.ai-count span{font-size:12px;color:var(--text-3)}
+.ai-count.done b{color:var(--green)} .ai-count.now b{color:var(--primary-2)} .ai-count.want b{color:var(--amber)}
+.ai-foot{margin-top:16px;font-size:12px;color:var(--text-3);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.ai-list{display:flex;flex-direction:column;gap:12px}
+.ai-item{display:grid;grid-template-columns:64px 1fr auto;gap:16px;align-items:center;background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:14px;transition:border-color .18s,transform .18s;cursor:pointer}
+.ai-item:hover{border-color:rgba(123,108,255,.55);transform:translateY(-1px)}
+.ai-item img{width:64px;height:88px;object-fit:cover;border-radius:8px;background:var(--surface-3)}
+.ai-item h4{font-size:15px;font-weight:600;margin-bottom:6px}
+.ai-item .ai-meta{font-size:12px;color:var(--text-3);display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:7px}
+.ai-item .ai-reason{font-size:13px;line-height:1.8;color:var(--text-2)}
+.ai-score{flex:0 0 auto;font-size:20px;font-weight:700;color:var(--amber);font-variant-numeric:tabular-nums;min-width:44px;text-align:right}
+.ai-skel{display:flex;flex-direction:column;gap:12px}
+.ai-skel-row{height:116px;border-radius:var(--r);border:1px solid var(--border);background:linear-gradient(90deg,var(--surface) 25%,var(--surface-2) 50%,var(--surface) 75%);background-size:200% 100%;animation:aiShimmer 1.3s infinite}
+@keyframes aiShimmer{from{background-position:200% 0}to{background-position:-200% 0}}
+@media (max-width:1100px){ .ai-top{grid-template-columns:1fr} }
+@media (max-width:768px){
+  .ai-item{grid-template-columns:52px 1fr;gap:12px}
+  .ai-item img{width:52px;height:72px}
+  .ai-score{display:none}
+  .ai-counts{grid-template-columns:repeat(3,1fr)}
+}
+
+/* toast 与 modal */
+#toast-wrap{position:fixed;top:84px;left:50%;transform:translateX(-50%);z-index:999;display:flex;flex-direction:column;gap:10px;align-items:center}
+.toast{background:var(--surface-2);border:1px solid var(--border);border-radius:var(--r-sm);padding:11px 20px;font-size:13.5px;box-shadow:var(--shadow);display:flex;align-items:center;gap:9px;animation:toastIn .25s}
+.toast.success{border-color:var(--green)} .toast.success .t-dot{color:var(--green)}
+.toast.error{border-color:var(--red)} .toast.error .t-dot{color:var(--red)}
+.toast.info .t-dot{color:var(--primary-2)}
+@keyframes toastIn{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:none}}
+.modal-mask{position:fixed;inset:0;background:rgba(5,7,12,.68);z-index:500;display:none;align-items:center;justify-content:center;padding:20px}
+.modal-mask.show{display:flex}
+.modal{width:440px;max-width:100%;background:var(--surface-2);border:1px solid var(--border);border-radius:14px;padding:26px;box-shadow:var(--shadow)}
+.modal h3{font-size:18px;margin-bottom:12px}
+.modal p{color:var(--text-2);font-size:13.5px;margin-bottom:22px;line-height:1.8}
+.modal-actions{display:flex;gap:12px;justify-content:flex-end}
+.modal .input{margin-bottom:8px}
+
+@media (max-width:1100px){
+  .grid-6,.grid-5{grid-template-columns:repeat(3,1fr)}
+  .lib-grid,.grid-4{grid-template-columns:repeat(3,1fr)}
+  .detail-grid{grid-template-columns:1fr}
+  .detail-cover{max-width:260px}
+  .cal-grid{grid-template-columns:repeat(4,1fr)}
+  .stat-cards,.entry-list{grid-template-columns:repeat(2,1fr)}
+  .wd-board{grid-template-columns:repeat(4,1fr)}
+}
+@media (max-width:768px){
+  .wrap{padding:0 16px}
+  .nav-inner{padding:0 16px;gap:12px}
+  .nav-links{display:none}
+  .menu-btn{display:flex}
+  .hero{grid-template-columns:1fr}
+  .hero-info{left:20px;right:20px;max-width:none;bottom:20px}
+  .hero-main{min-height:380px}
+  .grid-6,.grid-5,.grid-4,.grid-3,.grid-2,.lib-grid{grid-template-columns:repeat(2,1fr)}
+  .lib-layout{grid-template-columns:1fr}
+  .filter-row{flex-direction:column;gap:6px}
+  .filter-dim{line-height:1.5}
+  .cal-grid{grid-template-columns:1fr}
+  .login-hero{display:none}
+  .login-box{justify-content:center;padding:0 16px 40px}
+  .stat-cards,.entry-list{grid-template-columns:repeat(2,1fr)}
+  .footer-grid{grid-template-columns:1fr 1fr}
+  .wd-board{grid-template-columns:repeat(2,1fr)}
+}
+.net-badge{position:fixed;left:14px;bottom:14px;z-index:60;font-size:11px;line-height:1;padding:7px 10px;border-radius:20px;border:1px solid var(--border);background:var(--surface-2);color:var(--text-3);cursor:default;user-select:none;opacity:.8}
+.net-badge.api{color:var(--green);border-color:rgba(52,211,153,.35);background:rgba(52,211,153,.08);opacity:.75}
+.net-badge.mock{color:var(--amber);border-color:rgba(251,191,36,.3);background:rgba(251,191,36,.07)}
+</style>
+<link rel="stylesheet" href="assets/media.css">
+</head>
+<body>
+
+<div id="preload" aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden">
+  <img src="assets/login-bg.jpg" alt="">
+  <img src="assets/cover-01.jpg" alt=""><img src="assets/cover-02.jpg" alt=""><img src="assets/cover-03.jpg" alt="">
+  <img src="assets/cover-04.jpg" alt=""><img src="assets/cover-05.jpg" alt=""><img src="assets/cover-06.jpg" alt="">
+  <img src="assets/cover-07.jpg" alt=""><img src="assets/cover-08.jpg" alt=""><img src="assets/cover-09.jpg" alt="">
+  <img src="assets/cover-10.jpg" alt=""><img src="assets/cover-11.jpg" alt=""><img src="assets/cover-12.jpg" alt="">
+</div>
+
+<nav class="nav" id="mainNav">
+  <div class="nav-inner">
+    <a class="logo" data-go="/">
+      <span class="logo-mark"><svg class="svg-icon" style="width:18px;height:18px;fill:#fff;stroke:none"><path d="M11 9l7 3-7 3z"/></svg></span>
+      追番助手
+    </a>
+    <div class="nav-links">
+      <a class="nav-link" data-go="/">首页</a>
+      <a class="nav-link" data-go="/anime/season">新番</a>
+      <a class="nav-link" data-go="/anime/all">全部番剧</a>
+      <a class="nav-link" data-go="/ai">AI 推荐</a>
+    </div>
+    <div class="nav-right">
+      <button class="icon-btn menu-btn" id="menuBtn" type="button" title="菜单">
+        <svg class="svg-icon"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+      </button>
+      <div class="nav-search" id="navSearch">
+        <button class="icon-btn" id="searchToggle" type="button" style="flex-shrink:0">
+          <svg class="svg-icon"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+        </button>
+        <input id="navSearchInput" placeholder="搜索番剧，回车跳转" type="text">
+      </div>
+      <button class="icon-btn" id="bellBtn" type="button" title="提醒">
+        <svg class="svg-icon"><path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 01-3.4 0"/></svg>
+        <span class="dot" id="bellDot" style="display:none">0</span>
+      </button>
+      <div class="rel" id="userMenuWrap">
+        <button class="avatar-btn" id="avatarBtn" type="button">
+          <span class="avatar" id="navAvatar">樱</span>
+          <svg class="svg-icon" style="width:14px;height:14px;color:var(--text-3)"><path d="M6 9l6 6 6-6"/></svg>
+        </button>
+        <div class="dropdown" id="userDropdown">
+          <div class="dd-user"><b id="ddName">sakura_lover</b><span id="ddMail">sakura@example.com</span></div>
+          <div class="dd-sep"></div>
+          <div class="dd-item" data-go="/me">个人中心</div>
+          <div class="dd-item" data-go="/me/watching">我的追番</div>
+          <div class="dd-item" data-go="/me/completed">已看完</div>
+          <div class="dd-item" data-go="/calendar">本周日历</div>
+          <div class="dd-item" data-go="/me/settings">设置</div>
+          <div class="dd-item" data-go="/me/security">账号安全</div>
+          <div class="dd-item" data-go="/me/stats">个人统计</div>
+          <div class="dd-sep"></div>
+          <div class="dd-item" id="logoutItem">退出登录</div>
+        </div>
+      </div>
+      <div class="nav-auth" id="navAuth">
+        <button class="btn btn-ghost btn-sm" data-go="/login" type="button">登录</button>
+        <button class="btn btn-primary btn-sm" data-go="/register" type="button">注册</button>
+      </div>
+    </div>
+  </div>
+</nav>
+
+<main id="app"></main>
+
+<div class="modal-mask" id="modalMask"><div class="modal" id="modalBox"></div></div>
+<div id="toast-wrap"></div>
+<div id="netBadge" class="net-badge mock">● 演示数据</div>
+
+<script>
+let disposeMedia = null;
+/* ================= 数据模型 =================
+   字段口径与 REQ-ANI-01 §5 对齐：
+   ep=已更新集数(番剧属性) / total=总集数(未知为 null) / watched=本人观看集数
+   track=追番状态(wanted|watching|completed|dropped|null) / finishedAt=完成时间(季度归档依据)
+   startDate=放送开始日(决定归属季度) / weekday=放送星期(1-7，null=排期未知)
+================================================================ */
+const TODAY = "2026-12-08";
+const TODAY_WEEKDAY = 2; /* 2026-12-08 为周二 */
+
+const ANIME = [
+  {id:1, cover:"assets/cover-01.jpg", title:"龙脊之上的剑士", orig:"Dragon Blade Chronicle", type:"TV",
+   tags:["奇幻","冒险","战斗"], year:2026, status:"airing", score:9.2, hot:9850,
+   startDate:"2026-10-02", weekday:5, time:"22:00", total:24, ep:9,
+   track:"watching", watched:8, addedAt:"2026-10-02", startedAt:"2026-10-03", finishedAt:null, droppedAt:null, version:3,
+   updatedAt:"2026-12-08", desc:"少年剑士在浮空大陆与远古巨龙立下契约，为守护云海尽头的王城而战。"},
+  {id:2, cover:"assets/cover-02.jpg", title:"樱花落下的速度", orig:"Sakura Falling Speed", type:"TV",
+   tags:["校园","恋爱","治愈"], year:2026, status:"airing", score:8.7, hot:7620,
+   startDate:"2026-10-11", weekday:6, time:"23:00", total:12, ep:4,
+   track:"watching", watched:3, addedAt:"2026-10-11", startedAt:"2026-10-12", finishedAt:null, droppedAt:null, version:2,
+   updatedAt:"2026-12-06", desc:"转学少女在樱花道上重逢童年玩伴，一场关于勇气与告白的青春物语。"},
+  {id:3, cover:"assets/cover-03.jpg", title:"钢铁纪元 01", orig:"Iron Era 01", type:"TV",
+   tags:["科幻","机甲","战争"], year:2026, status:"airing", score:8.9, hot:8100,
+   startDate:"2026-11-20", weekday:7, time:"21:00", total:26, ep:1,
+   track:"wanted", watched:0, addedAt:"2026-11-20", startedAt:null, finishedAt:null, droppedAt:null, version:1,
+   updatedAt:"2026-12-01", desc:"废墟星海中，少年驾驶员启动编号 01 的人形机甲，揭开星际战争真相。"},
+  {id:4, cover:"assets/cover-04.jpg", title:"雨天咖啡馆与橘猫", orig:"Rainy Cafe and Orange Cat", type:"TV",
+   tags:["日常","治愈","萌系"], year:2025, status:"completed", score:9.0, hot:6800,
+   startDate:"2025-09-01", weekday:4, time:"20:30", total:13, ep:13,
+   track:"completed", watched:13, addedAt:"2025-09-01", startedAt:"2025-09-02", finishedAt:"2026-10-03", droppedAt:null, version:5,
+   updatedAt:"2026-10-03", desc:"小镇咖啡馆的每个雨天，少女与橘猫一起接待带着故事而来的客人。"},
+  {id:5, cover:"assets/cover-05.jpg", title:"燃动篮球", orig:"Burning Hoop", type:"TV",
+   tags:["运动","热血","竞技"], year:2026, status:"airing", score:8.5, hot:7200,
+   startDate:"2026-09-28", weekday:4, time:"19:00", total:25, ep:12,
+   track:"watching", watched:11, addedAt:"2026-09-28", startedAt:"2026-10-01", finishedAt:null, droppedAt:null, version:4,
+   updatedAt:"2026-12-08", desc:"红发少年带领弱旅球队一路逆袭，在全国赛场点燃青春的篮筐。"},
+  {id:6, cover:"assets/cover-06.jpg", title:"幽火与黑剑", orig:"Dark Flame and Black Sword", type:"TV",
+   tags:["奇幻","黑暗","战斗"], year:2027, status:"upcoming", score:null, hot:5400,
+   startDate:"2027-01-08", weekday:5, time:"22:30", total:null, ep:0,
+   track:"wanted", watched:0, addedAt:"2026-12-01", startedAt:null, finishedAt:null, droppedAt:null, version:1,
+   updatedAt:null, desc:"满月之下的哥特废墟，黑衣剑士手持幽火之刃，迎战被诅咒的暗夜军团。"},
+  {id:7, cover:"assets/cover-07.jpg", title:"星尘漂流者", orig:"Stardust Drifter", type:"TV",
+   tags:["科幻","太空","冒险"], year:2026, status:"airing", score:9.1, hot:8900,
+   startDate:"2026-10-19", weekday:3, time:"22:30", total:null, ep:7,
+   track:"watching", watched:6, addedAt:"2026-10-19", startedAt:"2026-10-20", finishedAt:null, droppedAt:null, version:2,
+   updatedAt:"2026-12-07", desc:"白发宇航员在星云与残骸间漂流，寻找失联母船与回家的坐标。"},
+  {id:8, cover:"assets/cover-08.jpg", title:"闪耀舞台三人组", orig:"Shining Stage Trio", type:"TV",
+   tags:["音乐","偶像","励志"], year:2026, status:"airing", score:8.3, hot:6500,
+   startDate:"2026-11-05", weekday:2, time:"20:00", total:12, ep:3,
+   track:"watching", watched:2, addedAt:"2026-11-05", startedAt:"2026-11-06", finishedAt:null, droppedAt:null, version:2,
+   updatedAt:"2026-12-06", desc:"三位少女结成偶像组合，在聚光灯下追逐属于她们的舞台梦想。"},
+  {id:9, cover:"assets/cover-09.jpg", title:"雨夜的不在场证明", orig:"Rainy Night Alibi", type:"TV",
+   tags:["悬疑","推理","都市"], year:2025, status:"completed", score:8.8, hot:5900,
+   startDate:"2025-09-12", weekday:5, time:"23:30", total:11, ep:11,
+   track:"completed", watched:11, addedAt:"2025-09-12", startedAt:"2025-09-13", finishedAt:"2025-11-15", droppedAt:null, version:4,
+   updatedAt:"2025-11-15", desc:"霓虹雨夜的小巷里，年轻侦探拆解一桩桩完美的不在场证明。"},
+  {id:10, cover:"assets/cover-10.jpg", title:"精灵森林的法杖", orig:"Staff of the Elf Forest", type:"TV",
+   tags:["奇幻","魔法","异世界"], year:2027, status:"upcoming", score:null, hot:4800,
+   startDate:"2027-04-03", weekday:null, time:null, total:null, ep:0,
+   track:null, watched:0, addedAt:null, startedAt:null, finishedAt:null, droppedAt:null, version:0,
+   updatedAt:null, desc:"精灵少女在发光森林中拾起水晶法杖，被卷入异世界的魔法纷争。"},
+  {id:11, cover:"assets/cover-11.jpg", title:"竹林烽火录", orig:"Bamboo Grove War Chronicle", type:"TV",
+   tags:["历史","战斗","武士"], year:2026, status:"airing", score:8.6, hot:5600,
+   startDate:"2026-08-15", weekday:1, time:"21:30", total:24, ep:15,
+   track:"dropped", watched:14, addedAt:"2026-08-15", startedAt:"2026-08-16", finishedAt:null, droppedAt:"2026-11-08", version:3,
+   updatedAt:"2026-11-08", desc:"战国乱世，武士在竹林与烽火之间抉择忠诚与生存之道。"},
+  {id:12, cover:"assets/cover-12.jpg", title:"藤蔓之城的少女", orig:"Girl of the Vine City", type:"TV",
+   tags:["科幻","末世","治愈"], year:2026, status:"stalled", score:8.0, hot:4200,
+   startDate:"2026-09-20", weekday:null, time:null, total:null, ep:4,
+   track:"watching", watched:4, addedAt:"2026-09-20", startedAt:"2026-09-21", finishedAt:null, droppedAt:null, version:2,
+   updatedAt:"2026-10-09", desc:""}
+];
+
+/* 提醒记录：由「在看且 watched < ep」推导，演示 REQ-ANI-03 的去重与合并口径 */
+const NOTIFS = ANIME.filter(a => a.track === "watching" && a.ep > a.watched)
+  .map((a, i) => ({id: 100 + i, animeId: a.id, episode: a.ep, createdAt: a.updatedAt, isRead: false}));
+
+const App = { loggedIn: true, user: {name: "sakura_lover", mail: "sakura@example.com", joined: "2025-08-14"},
+  noticeOn: true, unread: 0, showAllQuarters: false, lastHash: "" };
+
+/* ================= 接口层 =================
+   规范：接口文档.md v1.1（33 接口）· 统一 {code,message,data}
+   mode: auto = 探测 /health，通则走真接口，不通回退 mock（后端未就绪时可演示）
+         api  = 强制真接口     mock = 强制本地演示数据
+================================================================ */
+/* 同源托管优先。独立静态服务可回退到本机开发后端。 */
+const DEVELOPMENT_API = "http://127.0.0.1:8000/api/v1";
+const CONFIG = { apiBase: location.protocol === "file:" ? DEVELOPMENT_API : "/api/v1", mode: "auto", timeout: 4000 };
+/* 封面等 /static 资源由后端提供：API 走绝对地址时取其 origin；页面由后端同源托管时留空；
+   本地双击打开（file://）回退到开发后端。 */
+const BACKEND_ORIGIN = /^https?:\/\//i.test(CONFIG.apiBase)
+  ? new URL(CONFIG.apiBase).origin
+  : (location.protocol === "file:" ? new URL(DEVELOPMENT_API).origin : "");
+const Net = { mode: "mock" };
+let pageData = {};
+let navigation = 0;
+
+class ApiError extends Error {
+  constructor(code, message){ super(message || "请求失败"); this.code = code; }
+}
+
+async function req(method, path, opts){
+  opts = opts || {};
+  let url = CONFIG.apiBase + path;
+  if(opts.query){
+    const s = new URLSearchParams();
+    Object.keys(opts.query).forEach(k => { const v = opts.query[k]; if(v !== "" && v != null) s.set(k, v); });
+    const qsStr = s.toString();
+    if(qsStr) url += "?" + qsStr;
+  }
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), opts.timeout ?? CONFIG.timeout);
+  let res, payload;
+  try{
+    res = await fetch(url, {
+      method,
+      credentials: "include",
+      signal: ctrl.signal,
+      keepalive: !!opts.keepalive,
+      headers: opts.body ? {"Content-Type": "application/json"} : {},
+      body: opts.body ? JSON.stringify(opts.body) : undefined
+    });
+  }catch(e){
+    throw new ApiError(0, "网络异常，请检查后端服务是否已启动");
+  }finally{ clearTimeout(timer); }
+
+  try{ payload = await res.json(); }
+  catch(e){ throw new ApiError(res.status, "服务响应格式异常"); }
+
+  if(res.status === 401){
+    throw new ApiError(payload && payload.code != null ? payload.code : 1100, (payload && payload.message) || "请先登录");
+  }
+  if(!payload || typeof payload.code !== "number"){ throw new ApiError(res.status, "服务响应格式异常"); }
+  if(payload.code !== 0){ throw new ApiError(payload.code, payload.message); }
+  return payload.data;
+}
+
+const FORMAT_CN = { tv: "TV", movie: "剧场版", ova: "OVA" };
+const FORMAT_KEY = { "TV": "tv", "剧场版": "movie", "OVA": "ova" };
+
+function safeCover(value){
+  const text = String(value || "").trim();
+  if(/^https?:\/\//i.test(text)) return esc(text);
+  // 封面图放宽到本地缓存：Bangumi 的图床直连不通，后端预先下到 static/covers
+  if(/^\/static\/[\w\/.-]+$/.test(text)) return esc(BACKEND_ORIGIN + text);
+  return /^assets\/[\w.-]+$/.test(text) ? esc(text) : "assets/cover-01.jpg";
+}
+/* 首页 hero 用高清版（列表 400px 够用，铺到 940px 宽就糊）；没有时回退普通封面 */
+function largeCoverOf(cover){
+  const text = String(cover || "");
+  return /\/static\/covers\/[^/]+\.jpg$/.test(text)
+    ? text.replace("/static/covers/", "/static/covers/large/") : "";
+}
+/* 简介清洗：Bangumi 的 summary 常是「中文简介\r\n[简介原文]\r\n日文原文」，首页只留中文部分 */
+function shortDesc(text){
+  const raw = String(text || "").replace(/\s+/g, " ").trim();
+  const cut = raw.indexOf("[简介原文]");
+  return cut > 0 ? raw.slice(0, cut).trim() : raw;
+}
+function fromAnimeDTO(d){
+  const start = d.broadcast_start_date || null;
+  return {
+    id: d.id, cover: safeCover(d.cover_url), title: d.title || "",
+    coverLarge: largeCoverOf(d.cover_url),
+    orig: d.title_orig || "", type: FORMAT_CN[d.format] || d.format || "TV",
+    tags: d.tags || [], year: d.broadcast_year || (start ? +start.slice(0,4) : null),
+    status: d.status, score: d.score == null ? null : d.score, hot: d.hot || 0,
+    startDate: start, weekday: d.broadcast_weekday == null ? null : d.broadcast_weekday,
+    time: null, total: d.total_episodes == null ? null : d.total_episodes,
+    ep: d.current_episodes || 0,
+    track: null, watched: 0, addedAt: null, startedAt: null, finishedAt: null,
+    droppedAt: null, finishedQuarter: null, version: 0, updatedAt: null,
+    desc: d.synopsis || "", available: d.is_available !== false
+  };
+}
+
+function applyTrack(a, t){
+  if(!t){ a.trackId = null; a.track = null; a.watched = 0; a.version = 0; return; }
+  a.trackId = t.id != null ? t.id : a.trackId;
+  a.track = t.status;
+  a.watched = t.watched_episodes || 0;
+  a.version = t.version || 0;
+  a.addedAt = t.added_at ? String(t.added_at).slice(0,10) : a.addedAt;
+  a.startedAt = t.started_at ? String(t.started_at).slice(0,10) : null;
+  a.finishedAt = t.finished_at ? String(t.finished_at).slice(0,10) : null;
+  a.finishedQuarter = t.finished_quarter || null;
+  a.droppedAt = t.dropped_at ? String(t.dropped_at).slice(0,10) : null;
+  a.updatedAt = t.updated_at ? String(t.updated_at).slice(0,10) : a.updatedAt;
+}
+
+/* 33 个接口的具名封装；mock 模式下读接口返回空、写接口只做本地变更 */
+const API = {
+  /* ---- 账号与会话 ---- */
+  async register(payload){ return Net.mode === "api" ? req("POST","/auth/register",{body:payload}) : mockRegister(payload); },
+  async login(username, password){
+    if(Net.mode !== "api") return mockLogin(username, password);
+    return req("POST","/auth/login",{body:{username:username, password:password}});
+  },
+  async logout(){ if(Net.mode !== "api") return null; return req("POST","/auth/logout"); },
+  async me(){ return Net.mode === "api" ? req("GET","/me") : null; },
+  async stats(){ return Net.mode === "api" ? req("GET","/me/stats") : null; },
+  async changePassword(p){
+    if(Net.mode === "api") return req("PATCH","/me/password",{body:p});
+    const u = MOCK_USERS.find(x => x.username === App.user.name);
+    if(!u || u.password !== p.current_password) throw new ApiError(1106, "当前密码不正确");
+    if(p.new_password === p.current_password) throw new ApiError(1107, "新密码不能与当前密码相同");
+    u.password = p.new_password;
+    return {reissued:true};
+  },
+  async changeEmail(p){
+    if(Net.mode === "api") return req("PATCH","/me/email",{body:p});
+    const u = MOCK_USERS.find(x => x.username === App.user.name);
+    if(!u || u.password !== p.current_password) throw new ApiError(1106, "当前密码不正确");
+    const dup = MOCK_USERS.find(x => x.email.toLowerCase() === p.email.toLowerCase() && x !== u);
+    if(dup) throw new ApiError(1103, "邮箱已被注册");
+    u.email = p.email;
+    return {email:p.email};
+  },
+  async settings(){ return Net.mode === "api" ? req("GET","/me/settings") : null; },
+  async patchSettings(p){ return Net.mode === "api" ? req("PATCH","/me/settings",{body:p}) : null; },
+
+  /* ---- 番剧库 ---- */
+  async seasons(){ return Net.mode === "api" ? req("GET","/animes/seasons") : null; },
+  async season(q){ return Net.mode === "api" ? req("GET","/animes/season",{query:q}) : null; },
+  async animes(q){ return Net.mode === "api" ? req("GET","/animes",{query:q}) : null; },
+  async anime(id){ return Net.mode === "api" ? req("GET","/animes/"+id) : null; },
+  async filters(){ return Net.mode === "api" ? req("GET","/animes/filters") : null; },
+
+  /* ---- 追番 ---- */
+  async addTrack(animeId, status, watched){
+    if(Net.mode !== "api") return null;
+    return req("POST","/tracks",{body:{anime_id:animeId, status:status, watched_episodes:watched}});
+  },
+  async tracks(q){ return Net.mode === "api" ? req("GET","/tracks",{query:q}) : null; },
+  async completed(q){ return Net.mode === "api" ? req("GET","/tracks/completed",{query:q}) : null; },
+  async track(id){ return Net.mode === "api" ? req("GET","/tracks/"+id) : null; },
+  async patchTrack(id, payload){
+    if(Net.mode !== "api") return null;
+    return req("PATCH","/tracks/"+id,{body:payload});
+  },
+  async removeTrack(id, version){
+    if(Net.mode !== "api") return null;
+    return req("DELETE","/tracks/"+id,{query:{version:version}});
+  },
+
+  /* ---- 提醒 ---- */
+  async notifications(q){ return Net.mode === "api" ? req("GET","/notifications",{query:q}) : null; },
+  async unread(){ return Net.mode === "api" ? req("GET","/notifications/unread-count") : null; },
+  async read(id){ return Net.mode === "api" ? req("PATCH","/notifications/"+id+"/read") : null; },
+  async readAll(){ return Net.mode === "api" ? req("POST","/notifications/read-all") : null; },
+
+  /* ---- 首页 / 日历 ---- */
+  async home(){ return Net.mode === "api" ? req("GET","/home") : null; },
+  async calendar(q){ return Net.mode === "api" ? req("GET","/calendar",{query:q}) : null; },
+
+  /* ---- AI（P1，默认关闭） ---- */
+  async aiSummary(p){ return Net.mode === "api" ? req("POST","/ai/synopsis-summary",{body:p}) : null; },
+  async aiReason(p){ return Net.mode === "api" ? req("POST","/ai/recommend-reason",{body:p}) : null; },
+  async aiSearch(p){ return Net.mode === "api" ? req("POST","/ai/search",{body:p}) : null; },
+  async aiTaste(p){ return Net.mode === "api" ? req("POST","/ai/taste",{body:p}) : null; },
+
+  async health(){ return req("GET","/health"); }
+};
+
+/* ---- mock：仅用于后端未启动时演示，口径与需求保持一致 ---- */
+const MOCK_USERS = [{username:"sakura_lover", email:"sakura@example.com", password:"123456"}];
+function mockRegister(p){
+  const u = MOCK_USERS.find(x => x.username.toLowerCase() === (p.username||"").toLowerCase());
+  if(u) return Promise.reject(new ApiError(1102, "用户名已存在"));
+  const m = MOCK_USERS.find(x => x.email.toLowerCase() === (p.email||"").toLowerCase());
+  if(m) return Promise.reject(new ApiError(1103, "邮箱已被注册"));
+  MOCK_USERS.push({username:p.username, email:p.email, password:p.password});
+  return Promise.resolve({user_id: MOCK_USERS.length, username:p.username});
+}
+function mockLogin(username, password){
+  const u = MOCK_USERS.find(x => x.username.toLowerCase() === String(username).toLowerCase() && x.password === password);
+  if(!u) return Promise.reject(new ApiError(1101, "用户名或密码错误"));
+  return Promise.resolve({user:{id:1, username:u.username, email:u.email, created_at:"2025-08-14T00:00:00Z"}});
+}
+
+/* 每个页面独立加载服务端数据，旧请求不能覆盖当前路由。 */
+function animeView(dto){
+  const anime = fromAnimeDTO(dto);
+  if(dto.track) applyTrack(anime, dto.track);
+  return anime;
+}
+function trackView(dto){
+  const anime = animeView(dto.anime);
+  applyTrack(anime, dto);
+  return anime;
+}
+function homeTrackView(dto){
+  const anime = animeView({
+    id:dto.anime_id, title:dto.title, cover_url:dto.cover,
+    total_episodes:dto.total_episodes, current_episodes:dto.current_episodes,
+    status:dto.status, broadcast_weekday:dto.broadcast_weekday
+  });
+  applyTrack(anime, {
+    id:dto.user_anime_id, status:"watching", watched_episodes:dto.watched_episodes,
+    version:dto.version, updated_at:dto.episode_updated_at
+  });
+  anime.nextEpisode = dto.next_episode;
+  return anime;
+}
+function queryFields(q, fields){
+  return Object.fromEntries(fields.map(field => [field, q.get(field)]));
+}
+async function loadSession(){
+  try {
+    const me = await API.me();
+    const user = me.user;
+    App.loggedIn = true;
+    App.user = {name:user.username, mail:user.email, joined:user.created_at.slice(0,10)};
+  } catch(e) {
+    if(e.code !== 1100 && e.code !== 1105) throw e;
+    App.loggedIn = false;
+  }
+}
+async function loadPage(path, q){
+  switch(path){
+    case "/": {
+      const data = await API.home();
+      const main = data.hero?.headline ? animeView(data.hero.headline) : null;
+      const subs = (data.hero?.secondary ?? []).map(animeView);
+      const watching = (data.continue_watching?.items ?? []).map(homeTrackView);
+      const updates = (data.week_updates?.items ?? []).map(homeTrackView);
+      const airing = (data.season_preview?.airing ?? []).map(animeView);
+      const done = (data.season_preview?.completed ?? []).map(animeView);
+      const airingWeek = (data.season_preview?.airing_week ?? [])
+        .map(col => ({...col, items:(col.items ?? []).map(animeView)}));
+      const hot = (data.recommend?.items ?? []).map(animeView);
+      return {main, subs, watching, updates, airing, done, hot, airingWeek,
+        season:data.hero?.season ?? data.season_preview?.season,
+        seasonFallback:!!data.season_preview?.fallback,
+        updatedAt:data.data_updated_at, animes:[...watching,...updates,...[main].filter(Boolean),...subs,...airing,...done,...hot,...airingWeek.flatMap(c=>c.items)]};
+    }
+    case "/anime/all": {
+      const [list, filters] = await Promise.all([
+        API.animes(queryFields(q, ["q","type","tag","year","status","sort","page"])), API.filters()
+      ]);
+      return {list, filters, animes:list.items.map(animeView), updatedAt:list.data_updated_at};
+    }
+    case "/anime/season": {
+      const [list, seasons] = await Promise.all([API.season(queryFields(q, ["season","page"])), API.seasons()]);
+      return {list, seasons, animes:list.items.map(animeView), updatedAt:list.data_updated_at};
+    }
+    case "/me/watching": {
+      const [list, stats] = await Promise.all([API.tracks(queryFields(q, ["status","q","sort","page"])), API.stats()]);
+      return {list, stats, animes:list.items.map(trackView)};
+    }
+    case "/me/completed": {
+      const [list, stats] = await Promise.all([API.completed(queryFields(q, ["year","page"])), API.stats()]);
+      const groups = list.groups.map(group => ({...group, items:group.items.map(trackView)}));
+      const unknown = list.time_unknown.items.map(trackView);
+      return {list, stats, groups, unknown, animes:[...groups.flatMap(g=>g.items),...unknown]};
+    }
+    case "/me":
+    case "/me/stats":
+      return {stats:await API.stats()};
+    case "/me/settings":
+      return {settings:await API.settings()};
+    case "/me/notifications": {
+      const list = await API.notifications(queryFields(q, ["tab","page"]));
+      return {list, notifications:list.items.map(n=>({
+        id:n.id, animeId:n.anime_id, title:n.anime_title, cover:safeCover(n.anime_cover),
+        episode:n.episode_no, createdAt:n.created_at.slice(0,10), isRead:n.is_read
+      }))};
+    }
+    case "/calendar": {
+      const calendar = await API.calendar(queryFields(q, ["week_start"]));
+      const toAnime = (item, weekday) => animeView({
+        id:item.anime_id, title:item.anime_title, cover_url:item.cover_url,
+        broadcast_weekday:weekday, current_episodes:item.current_episodes,
+        track:{id:item.id, status:"watching", watched_episodes:item.watched_episodes}
+      });
+      return {animes:[
+        ...calendar.days.flatMap(day=>day.items.map(item=>toAnime(item, day.weekday))),
+        ...calendar.unscheduled.map(item=>toAnime(item, null))
+      ], week:calendar.days};
+    }
+    case "/ai": return {};
+    default: {
+      if(!/^\/anime\/\d+$/.test(path)) return {};
+      try {
+        const dto = await API.anime(path.split("/")[2]);
+        return {animes:[animeView(dto)], updatedAt:dto.data_updated_at};
+      } catch(e) {
+        if(e.code === 1002) return {};
+        throw e;
+      }
+    }
+  }
+}
+
+async function navigate(){
+  disposeMedia?.();
+  disposeMedia = null;
+  const id = ++navigation;
+  const {path, q} = parseHash();
+  if(Net.mode !== "api" || (NEED_AUTH.includes(path) && !App.loggedIn)) return render();
+  const app = $("app");
+  const previous = document.activeElement;
+  updateChrome(path);
+  app.setAttribute("aria-busy","true");
+  if(pageData.path !== path) app.innerHTML = '<section class="view"><div class="wrap"><div class="empty">加载中…</div></div></section>';
+  try {
+    const [data, unread] = await Promise.all([
+      loadPage(path,q),
+      App.loggedIn ? API.unread().catch(()=>null) : null
+    ]);
+    if(id !== navigation) return;
+    pageData = {...data, path};
+    ANIME.splice(0, ANIME.length, ...(data.animes ?? []));
+    NOTIFS.splice(0, NOTIFS.length, ...(data.notifications ?? []));
+    App.unread = unread?.unread ?? data.list?.counts?.unread ?? App.unread;
+    if(data.settings) App.noticeOn = data.settings.notify_enabled;
+    const focusedSearch = document.activeElement;
+    const search = focusedSearch === previous && ["watchSearch","libSearch"].includes(previous?.id)
+      ? {id:previous.id, value:previous.value, start:previous.selectionStart, end:previous.selectionEnd} : null;
+    render();
+    if(search && $(search.id)){
+      const input = $(search.id);
+      input.value = search.value;
+      input.focus();
+      input.setSelectionRange(search.start, search.end);
+    }
+  } catch(e) {
+    if(id !== navigation) return;
+    if(e.code === 1100 || e.code === 1105){
+      App.loggedIn = false;
+      App.unread = 0;
+      toast(e.message, "error");
+      if(NEED_AUTH.includes(path)) return render();
+    }
+    app.innerHTML = '<section class="view"><div class="wrap"><div class="empty"><h4>加载失败</h4><p>'+esc(e.message)+'</p><button class="btn btn-primary" data-retry>重试</button></div></div></section>';
+  } finally {
+    if(id === navigation) app.removeAttribute("aria-busy");
+  }
+}
+
+async function boot(){
+  Net.mode = CONFIG.mode;
+  if(CONFIG.mode === "auto"){
+    try{ await API.health(); Net.mode = "api"; }
+    catch(e){
+      Net.mode = "mock";
+      if(location.port === "8080" && ["localhost","127.0.0.1"].includes(location.hostname)){
+        CONFIG.apiBase = DEVELOPMENT_API;
+        try{ await API.health(); Net.mode = "api"; }
+        catch(e){ CONFIG.apiBase = "/api/v1"; }
+      }
+    }
+  }
+  if(Net.mode === "api"){
+    ANIME.length = 0;
+    NOTIFS.length = 0;
+    App.loggedIn = false;
+    try { await loadSession(); }
+    catch(e) { toast(e.message || "读取登录状态失败", "error"); }
+  }
+  document.body.dataset.net = Net.mode;
+  const badge = $("netBadge");
+  if(badge){
+    badge.textContent = Net.mode === "api" ? "● 已连接后端" : "● 演示数据（后端未连接）";
+    badge.className = "net-badge " + Net.mode;
+  }
+  await navigate();
+}
+
+/* ================= 工具 ================= */
+const $ = id => document.getElementById(id);
+const qs = new URLSearchParams();
+function esc(s){ return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
+const findById = id => ANIME.find(a => a.id === +id) || null;
+const STATUS_CN = {airing:"放送中", completed:"已完结", upcoming:"已定档未放送", stalled:"状态待确认"};
+const TRACK_CN = {wanted:"已追 · 想看", watching:"已追 · 在看", completed:"已看完", dropped:"已弃番"};
+const TRACK_SHORT = {wanted:"想看", watching:"在看", completed:"已看完", dropped:"已弃番"};
+const WEEK_CN = ["","周一","周二","周三","周四","周五","周六","周日"];
+
+/* 集数文案：全站唯一口径 REQ-ANI-02 §2.4 */
+function epText(a){
+  if(a.track === "completed"){
+    if(a.total != null) return `已看 ${a.watched} 集 / 共 ${a.total} 集`;
+    return a.watched > 0 ? `已看 ${a.watched} 集` : "尚未开始（总集数待定）";
+  }
+  if(a.total != null) return `看到第 ${a.watched} 集 / 共 ${a.total} 集`;
+  return a.watched > 0 ? `已看 ${a.watched} 集（总集数待定）` : "尚未开始（总集数待定）";
+}
+/* 番剧侧集数展示：REQ-ANI-01 §3 */
+function animeEpText(a){
+  if(a.status === "upcoming"){ const m = a.startDate ? a.startDate.slice(0,7).replace("-"," 年 ") : ""; return m ? `预计 ${m} 月放送` : "放送时间待定"; }
+  if(a.status === "completed") return `共 ${a.total} 集`;
+  if(a.status === "stalled") return `状态待确认 · 更新至第 ${a.ep} 集`;
+  return a.total != null ? `更新至第 ${a.ep} 集 / 共 ${a.total} 集` : `更新至第 ${a.ep} 集`;
+}
+function progressPct(a){ return a.total ? Math.round(a.watched / a.total * 100) : null; }
+function progressBlock(a){
+  const pct = progressPct(a);
+  if(pct === null){
+    return `<div class="progress unknown"><i style="width:${a.watched>0?45:0}%"></i></div>
+      <div class="progress-text"><span>${esc(epText(a))}</span><span>进度待定</span></div>`;
+  }
+  return `<div class="progress"><i style="width:${pct}%"></i></div>
+    <div class="progress-text"><span>${esc(epText(a))}</span><span>${pct}%</span></div>`;
+}
+function seasonOf(dateStr){
+  if(!dateStr) return null;
+  const y = +dateStr.slice(0,4), m = +dateStr.slice(5,7);
+  return `${y}Q${Math.ceil(m/3)}`;
+}
+function currentSeason(){ return seasonOf(TODAY); }
+function seasonLabel(s){ const y=s.slice(0,4), q=+s.slice(5); const map={1:"1-3",2:"4-6",3:"7-9",4:"10-12"}; return `${y} 年 ${map[q]} 月`; }
+function seasonOptions(){
+  const set = new Set(ANIME.map(a => seasonOf(a.startDate)).filter(Boolean));
+  set.add(currentSeason());
+  return [...set].sort().reverse();
+}
+function quarterOf(dateStr){
+  if(!dateStr) return null;
+  const y = +dateStr.slice(0,4), m = +dateStr.slice(5,7);
+  return {key:`${y}Q${Math.ceil(m/3)}`, year:y, q:Math.ceil(m/3), label:`${y} 年 ${({1:"1-3",2:"4-6",3:"7-9",4:"10-12"})[Math.ceil(m/3)]} 月`};
+}
+const rnd = n => Math.round(n*100)/100;
+
+/* toast / modal */
+function toast(msg, type="info"){
+  const wrap = $("toast-wrap");
+  const t = document.createElement("div");
+  t.className = "toast " + type;
+  t.innerHTML = `<span>${esc(msg)}</span>`;
+  wrap.appendChild(t);
+  setTimeout(()=>{ t.style.opacity="0"; t.style.transition="opacity .3s"; setTimeout(()=>t.remove(),300); }, 2200);
+}
+function openModal(html){ $("modalBox").innerHTML = html; $("modalMask").classList.add("show"); }
+function closeModal(){ $("modalMask").classList.remove("show"); $("modalBox").innerHTML=""; }
+function confirmModal(title, body, okText, onOk, danger){
+  openModal(`<h3>${esc(title)}</h3><p>${body}</p>
+    <div class="modal-actions"><button class="btn btn-ghost" data-modal-close type="button">取消</button>
+    <button class="btn btn-primary" id="modalOk" type="button" ${danger?'style="background:var(--red)"':''}>${esc(okText)}</button></div>`);
+  $("modalOk").onclick = () => { closeModal(); onOk(); };
+}
+
+/* ================= 通用卡片 ================= */
+function trackBtn(a){
+  if(!a.track) return `<button class="track-btn add" data-add="${a.id}" type="button">加入追番</button>`;
+  return `<button class="track-btn done" data-cardmenu="${a.id}" type="button">${esc(TRACK_CN[a.track])} ▾</button>`;
+}
+function coverCard(a){
+  return `<div class="anime-card">
+    <div class="cover" data-detail="${a.id}">
+      <img src="${a.cover}" alt="${esc(a.title)}">
+      ${a.score!=null?`<span class="score">${a.score.toFixed(1)}</span>`:''}
+      ${a.track?`<span class="badge ${a.track}">${TRACK_SHORT[a.track]}</span>`:''}
+    </div>
+    <div class="card-body">
+      <h4 data-detail="${a.id}">${esc(a.title)}</h4>
+      <div class="card-status"><span class="st st-${a.status}"></span>${esc(STATUS_CN[a.status])} · ${esc(a.track ? epText(a) : animeEpText(a))}</div>
+      <div class="card-sub">${a.type} · ${a.year} · ${esc(a.orig)}</div>
+      <div class="card-tags">${a.tags.slice(0,2).map(t=>`<span class="chip">${esc(t)}</span>`).join("")}</div>
+      <div class="mini-track">${trackBtn(a)}</div>
+    </div></div>`;
+}
+function footerHtml(){
+  return `<footer class="footer"><div class="wrap"><div class="footer-grid">
+    <div><a class="logo" data-go="/" style="margin-bottom:12px"><span class="logo-mark"><svg class="svg-icon" style="width:18px;height:18px;fill:#fff;stroke:none"><path d="M11 9l7 3-7 3z"/></svg></span>追番助手</a>
+      <p>深色而安静的二次元追番空间，<br>管理你热爱的每一部作品。</p></div>
+    <div><h5>浏览</h5><a data-go="/">首页</a><br><a data-go="/anime/season">新番</a><br><a data-go="/anime/all">全部番剧</a><br><a data-go="/ai">AI 推荐</a></div>
+    <div><h5>我的</h5><a data-go="/me/watching">我的追番</a><br><a data-go="/me/completed">已看完</a><br><a data-go="/calendar">本周日历</a><br><a data-go="/me/settings">设置</a></div>
+    <div><h5>关于</h5><a>产品介绍</a><br><a>隐私政策</a><br><a>意见反馈</a></div>
+    </div><div class="footer-bottom"><span>© 2026 追番助手</span><span>${Net.mode === "api" ? "数据来自本地后端服务" : "当前为演示数据，后端未连接"}</span></div></div></footer>`;
+}
+function pagination(total, page, per){
+  const pages = Math.max(1, Math.ceil(total/per));
+  let h = `<div class="pagination">`;
+  h += `<button class="page-btn" data-page="${page-1}" ${page<=1?"disabled":""} type="button">上一页</button>`;
+  for(let i=1;i<=pages;i++) h += `<button class="page-btn ${i===page?"cur":""}" data-page="${i}" type="button">${i}</button>`;
+  h += `<button class="page-btn" data-page="${page+1}" ${page>=pages?"disabled":""} type="button">下一页</button>`;
+  return h + `<span class="badge-count">共 ${total} 条 · 每页 ${per} 条</span></div>`;
+}
+function freshBar(){
+  if(Net.mode === "api"){
+    const when = pageData.updatedAt ? new Date(pageData.updatedAt).toLocaleString("zh-CN") : "";
+    return '<div class="banner">'+(when ? "数据更新于 "+esc(when) : "暂无同步记录")+'</div>';
+  }
+  return `<div class="banner">数据更新于 2026-12-08 13:00 · 页面只读本地库，不直连数据源</div>`;
+}
+
+/* ================= 登录 / 注册 ================= */
+function authPage(mode, q){
+  const isReg = mode === "register";
+  const tip = q.get("registered") ? `<div class="auth-tip show">注册成功，请登录</div>` : "";
+  return `<section class="auth-view">
+    <div class="login-bg"></div><div class="login-mask"></div>
+    <div class="login-top"><a class="logo" data-go="/"><span class="logo-mark">
+      <svg class="svg-icon" style="width:18px;height:18px;fill:#fff;stroke:none"><path d="M11 9l7 3-7 3z"/></svg></span>追番助手</a></div>
+    <div class="login-hero"><h1>把每一次追番，<br>都交给<em>追番助手</em></h1>
+      <p>新番更新提醒、观看进度管理、番剧库检索——在一个深色而安静的二次元空间里，专注你热爱的每一部作品。</p></div>
+    <div class="login-box"><div class="auth-card">
+      <div class="auth-tabs">
+        <button class="auth-tab ${isReg?"":"on"}" data-go="/login" type="button">登录</button>
+        <button class="auth-tab ${isReg?"on":""}" data-go="/register" type="button">注册</button>
+      </div>
+      ${tip}
+      ${isReg ? `
+      <div class="field"><label>用户名</label><input class="input" id="regUser" type="text" placeholder="3-20 个字符，字母/数字/下划线" value="${esc(q.get("u")||"")}">
+        <div class="field-err" id="regUserErr"></div></div>
+      <div class="field"><label>密码</label><input class="input" id="regPass" type="password" placeholder="6-20 位可见字符">
+        <div class="field-err" id="regPassErr"></div></div>
+      <div class="field"><label>确认密码</label><input class="input" id="regPass2" type="password" placeholder="请再次输入密码">
+        <div class="field-err" id="regPass2Err"></div></div>
+      <div class="field"><label>邮箱</label><input class="input" id="regMail" type="email" placeholder="用于接收更新提醒">
+        <div class="field-err" id="regMailErr"></div></div>
+      <button class="btn btn-primary btn-block" id="regSubmit" type="button">注 册</button>
+      <div class="auth-foot">已有账号？<a data-go="/login">返回登录</a></div>`
+      : `
+      <div class="field"><label>用户名</label><input class="input" id="loginUser" type="text" placeholder="请输入用户名" value="${esc(q.get("u")||"")}">
+        <div class="field-err" id="loginUserErr"></div></div>
+      <div class="field"><label>密码</label><input class="input" id="loginPass" type="password" placeholder="请输入密码">
+        <div class="field-err" id="loginPassErr"></div></div>
+      <div class="field-err" id="loginErr" style="margin:-8px 0 14px">用户名或密码错误</div>
+      ${Net.mode === "api" ? "" : `<div style="background:var(--surface-2);border:1px solid var(--border-soft);border-radius:8px;padding:9px 13px;font-size:12px;color:var(--text-3);margin-bottom:16px">
+        演示账号：<b style="color:var(--text-2)">sakura_lover</b>　密码：<b style="color:var(--text-2)">123456</b></div>`}
+      <button class="btn btn-primary btn-block" id="loginSubmit" type="button">登 录</button>
+      <div class="auth-foot">还没有账号？<a data-go="/register">注册</a></div>`}
+    </div></div>
+  </section>`;
+}
+
+/* ================= 首页 ================= */
+/* 新番速览 · 按放送日分栏：周一到周日 7 列，今天那列高亮 */
+function weekdayBoard(cols){
+  const today = new Date().getDay() || 7; /* JS 里周日是 0，业务里周日是 7 */
+  return `<div class="wd-board">` + cols.map(col => {
+    const items = col.items || [];
+    const shown = items.slice(0, 6);
+    const rest = items.length - shown.length;
+    return `<div class="wd-col${col.weekday === today ? " is-today" : ""}">
+      <div class="wd-head"><span class="wd-name">${esc(col.label || WEEK_CN[col.weekday] || "")}</span>
+        <span class="wd-count">${items.length} 部</span></div>
+      ${shown.length ? shown.map(a=>`<div class="wd-row" data-detail="${a.id}">
+        <img src="${a.cover}" alt="${esc(a.title)}" loading="lazy">
+        <div class="wd-row-t"><h5>${esc(a.title)}</h5>
+          <span>${a.status === "airing" ? "更新至第 "+a.ep+" 集" : esc(STATUS_CN[a.status] || "")}</span></div>
+      </div>`).join("") : `<div class="wd-count" style="padding:10px 0">本周无更新</div>`}
+      ${rest > 0 ? `<div class="wd-more">还有 ${rest} 部</div>` : ""}
+    </div>`;
+  }).join("") + `</div>`;
+}
+function renderHome(){
+  const live = Net.mode === "api";
+  const season = pageData.season ?? currentSeason();
+  const seasonList = live ? [] : ANIME.filter(a => seasonOf(a.startDate) === season && a.status !== "stalled")
+    .sort((a,b)=> b.startDate.localeCompare(a.startDate));
+  const airing = seasonList.filter(a => a.status === "airing");
+  const main = live ? pageData.main : airing[0];
+  const subs = live ? pageData.subs : airing.slice(1,4);
+  const seasonAiring = live ? pageData.airing : airing.slice(0,8);
+  const seasonDone = live ? pageData.done : seasonList.filter(a => a.status === "completed").slice(0,8);
+  const seasonFallback = live ? !!pageData.seasonFallback : false;
+  const watching = live ? pageData.watching : ANIME.filter(a => a.track === "watching")
+    .sort((a,b)=> (b.updatedAt||"").localeCompare(a.updatedAt||""));
+  const updates = live ? pageData.updates : watching.filter(a => a.ep > a.watched && a.updatedAt && a.updatedAt >= "2026-12-01");
+  const hot = live ? pageData.hot : ANIME.slice().sort((a,b)=> b.hot - a.hot).slice(0,6);
+
+  let h = `<section class="view" id="view-home"><div class="wrap">`;
+  if(main){
+    h += `<div class="hero"><div class="hero-main" data-detail="${main.id}">
+      <img src="${main.coverLarge || main.cover}" alt="${esc(main.title)}"
+        onerror="this.onerror=null;this.src='${main.cover}'"><div class="hero-grad"></div>
+      <div class="hero-info"><div class="hero-meta">${main.score == null ? "" : '<span class="score-pill">★ '+main.score.toFixed(1)+'</span>'}
+        ${main.tags.slice(0,3).map(t=>`<span class="chip">${esc(t)}</span>`).join("")}
+        <span class="chip" style="cursor:default">${main.type} · ${main.year}</span></div>
+        <h2>${esc(main.title)}</h2><p>${esc(shortDesc(main.desc))}</p>
+        <button class="btn btn-primary" data-detail="${main.id}" type="button">查看详情</button></div></div>
+      <div class="hero-side">${subs.map(a=>`
+        <div class="sub-card" data-detail="${a.id}"><img src="${a.cover}" alt="${esc(a.title)}">
+          <div class="sub-info"><h4>${esc(a.title)}</h4>
+            <div class="sub-meta">${esc(a.type)} · ${esc(STATUS_CN[a.status])}${a.score == null ? "" : " · "+a.score.toFixed(1)+" 分"}</div>
+            ${trackBtn(a)}</div></div>`).join("")}</div></div>`;
+    h += freshBar();
+  } else {
+    h += `<div class="banner">暂无数据</div>`;
+  }
+  h += `</div>`;
+
+  /* H3 继续追番 */
+  h += `<div class="wrap"><div class="block"><div class="section-head"><span class="section-title">继续追番</span>
+    <a class="more-link" data-go="/me/watching">查看全部 →</a></div>`;
+  if(!App.loggedIn){
+    h += `<div class="login-prompt"><h4>登录后继续上次的追番</h4><p>登录即可同步观看进度与更新提醒</p>
+      <button class="btn btn-primary" data-go="/login" type="button">前往登录</button></div>`;
+  } else if(!watching.length){
+    h += `<div class="login-prompt"><h4>还没有在追的番，去新番页看看</h4>
+      <p>挑一部当季新番加入追番，进度与提醒会自动同步到这里</p>
+      <button class="btn btn-primary" data-go="/anime/season" type="button">去新番页</button></div>`;
+  } else {
+    h += `<div class="grid grid-6">${watching.slice(0,6).map(a=>`
+      <div class="anime-card"><div class="cover" data-detail="${a.id}"><img src="${a.cover}" alt="${esc(a.title)}">
+        <span class="badge watching">在看</span></div>
+        <div class="card-body"><h4 data-detail="${a.id}">${esc(a.title)}</h4>
+          ${progressBlock(a)}
+          ${a.status === "airing" ? `<div class="card-sub">下一集：第 ${a.nextEpisode ?? a.ep + 1} 集</div>` : ""}
+          <button class="btn btn-primary btn-sm" data-plus="${a.id}" type="button">+1 集</button></div></div>`).join("")}</div>`;
+  }
+  h += `</div></div>`;
+
+  /* H4 本周更新：无更新则整块隐藏 */
+  if(App.loggedIn && updates.length){
+    h += `<div class="wrap"><div class="block"><div class="section-head"><span class="section-title">本周更新</span>
+      <a class="more-link" data-go="/calendar">查看日历 →</a></div><div class="week-list">`;
+    h += updates.slice(0,5).map(a=>`
+      <div class="week-item"><img src="${a.cover}" alt="${esc(a.title)}" data-detail="${a.id}">
+        <div class="week-main" data-detail="${a.id}"><h4>${esc(a.title)}</h4>
+          <span>更新至第 ${a.ep} 集 · 你看到第 ${a.watched} 集 · ${esc(WEEK_CN[a.weekday] || "排期未知")}</span></div>
+        <div class="week-time">${a.updatedAt}</div>
+        <button class="btn btn-ghost btn-sm" data-plus="${a.id}" type="button">+1 集</button></div>`).join("");
+    h += `</div></div></div>`;
+  }
+
+  /* H5 新番速览：按放送日分栏（周一到周日） */
+  const airingWeek = live ? (pageData.airingWeek ?? []) : [];
+  const hasWeek = airingWeek.some(col => (col.items || []).length);
+  h += `<div class="wrap"><div class="block"><div class="section-head"><span class="section-title">${seasonFallback ? "高分推荐" : "新番速览 · " + seasonLabel(season)}</span>
+    <a class="more-link" data-go="/anime/season">查看全部 →</a></div>
+    ${seasonFallback ? `<div class="notice">当季番剧数据还没同步，这里先展示全库高分。点「查看全部」按季度浏览已入库的番。</div>` : ""}
+    ${hasWeek ? weekdayBoard(airingWeek) : `<div class="grid grid-5">${seasonAiring.map(coverCard).join("")}</div>`}
+    ${seasonDone.length ? `<div style="margin:22px 0 14px;font-size:14px;font-weight:600;color:var(--text-2)">${seasonFallback ? "全库高分" : "本季已完结"}</div>
+    <div class="grid grid-5">${seasonDone.map(coverCard).join("")}</div>` : ""}</div>`;
+
+  /* H6 猜你喜欢（P1 未上线 → 回落热门榜） */
+  h += `<div class="block"><div class="section-head"><span class="section-title">本周热门</span>
+    <a class="more-link" data-go="/anime/all?sort=hot">查看完整榜单 →</a></div>
+    ${App.loggedIn?"":`<div class="notice">还没有足够的追番记录，先看看大家在追什么</div>`}
+    <div class="grid grid-6">${hot.map(coverCard).join("")}</div></div></div></section>`;
+  return h;
+}
+/* ================= 新番页 /anime/season ================= */
+function renderSeason(q){
+  const server = pageData.list;
+  const season = server?.season ?? (q.get("season") || currentSeason());
+  const page = server?.page ?? Math.max(1, +(q.get("page")||1));
+  const isCurrent = season === currentSeason();
+  const base = server ? ANIME : ANIME.filter(a => seasonOf(a.startDate) === season && !(isCurrent && a.status === "stalled"))
+    .sort((a,b)=> b.startDate.localeCompare(a.startDate));
+  const per = server?.page_size ?? 20;
+  const list = server ? base : base.slice((page-1)*per, page*per);
+  const total = server?.total ?? base.length;
+  const options = pageData.seasons ? [pageData.seasons.current, ...pageData.seasons.items.map(s=>s.season), season] : seasonOptions();
+  const opts = [...new Set(options)].map(s=>`<option value="${esc(s)}" ${s===season?"selected":""}>${seasonLabel(s)}</option>`).join("");
+  return `<section class="view"><div class="wrap">
+    <div class="page-head"><div><h1>新番 · ${seasonLabel(season)}</h1>
+      <p>按「放送开始日」归属季度：所选季度开播的番剧（放送中 / 已定档未放送 / 已完结 / 状态待确认）</p></div>
+      <div style="display:flex;gap:10px;align-items:center">
+        <select class="select" id="seasonSel">${opts}</select>
+        <a class="btn btn-ghost btn-sm" data-go="/anime/all" style="height:40px">全部番剧</a></div></div>
+    ${freshBar()}
+    ${list.length ? `<div class="lib-grid" style="margin-top:18px">${list.map(coverCard).join("")}</div>`
+      : `<div class="empty" style="margin-top:18px"><h4>该季度暂无番剧数据</h4>
+        <p>换一个季度看看，或到全部番剧页检索</p>
+        <button class="btn btn-primary" data-go="/anime/all" type="button">去全部番剧</button></div>`}
+    ${pagination(total,page,per)}
+  </div></section>`;
+}
+
+/* ================= 全部番剧 /anime/all ================= */
+const ALL_TYPES = ["TV","剧场版","OVA"]; /* 作品形态：仅展示，不参与筛选（接口文档 v1.1） */
+const ALL_YEARS = ["2027","2026","2025"];
+const ALL_STATUS = [["airing","放送中"],["completed","已完结"],["upcoming","已定档未放送"],["stalled","状态待确认"]];
+
+/* 标签按维度分组，避免一次性铺 20 多个平铺灌给用户。
+   组内顺序 = 定义顺序；未归类的自动落到「其他」组。 */
+const TAG_GROUP_DEF = [
+  ["题材", ["奇幻","科幻","战斗","冒险","悬疑","推理","恋爱","日常","搞笑","校园","青春","历史","剧情","公路片"]],
+  ["风格", ["热血","治愈","百合","轻百合"]],
+  ["来源", ["漫画改","原创","轻小说改"]],
+];
+/* 同义写法归一：「漫改」并入「漫画改」，筛选时两种写法都要命中 */
+const TAG_ALIAS_GROUP = {"漫画改": ["漫画改", "漫改"]};
+function buildTagGroups(allTags){
+  const names = [];
+  allTags.forEach(t => {
+    if(t === "漫改") return;            // 别名，不单独出 chip
+    if(!names.includes(t)) names.push(t);
+  });
+  const out = [], used = new Set();
+  TAG_GROUP_DEF.forEach(([label, members]) => {
+    const hit = members.filter(m => names.includes(m));
+    hit.forEach(m => used.add(m));
+    if(hit.length) out.push([label, hit]);
+  });
+  const rest = names.filter(n => !used.has(n));
+  if(rest.length) out.push(["其他", rest]);
+  return out;
+}
+function isTagOn(name, types){
+  return (TAG_ALIAS_GROUP[name] || [name]).some(x => types.includes(x));
+}
+
+function renderAll(q){
+  const kw = (q.get("q")||"").trim();
+  const types = (q.get("type")||"").split(",").filter(Boolean);
+  const tag = q.get("tag") || "";
+  const year = q.get("year") || "";
+  const status = q.get("status") || "";
+  const sort = q.get("sort") || "broadcast_desc";
+  const page = Math.max(1, +(q.get("page")||1));
+  const hasFilter = !!(kw || types.length || tag || year || status);
+
+  const server = pageData.list;
+  let list = ANIME.slice();
+  if(!server){
+  /* type = 标签名多选（不是作品形态，见接口文档 v1.1 / REQ-ANI-01 §5） */
+  if(types.length) list = list.filter(a => a.tags.some(t => types.includes(t)));
+  if(tag) list = list.filter(a => a.tags.includes(tag));
+  if(year) list = list.filter(a => String(a.year) === year);
+  if(status) list = list.filter(a => a.status === status);
+  if(kw){ const k = kw.toLowerCase(); list = list.filter(a => a.title.toLowerCase().includes(k) || a.orig.toLowerCase().includes(k)); }
+  if(sort === "hot") list.sort((a,b)=> b.hot - a.hot);
+  else if(sort === "score") list.sort((a,b)=> (b.score==null?-1:b.score) - (a.score==null?-1:a.score));
+  else list.sort((a,b)=> (b.startDate||"").localeCompare(a.startDate||""));
+  }
+  const total = server?.total ?? list.length, per = server?.page_size ?? 20;
+  const pageList = server ? list : list.slice((page-1)*per, page*per);
+  const allTags = pageData.filters?.tags.map(t=>t.name) ?? [...new Set(ANIME.flatMap(a=>a.tags))];
+  const years = pageData.filters?.years.map(y=>String(y.value)) ?? ALL_YEARS;
+
+  const tagGroups = buildTagGroups(allTags);
+  const activeCount = types.length + (tag?1:0) + (year?1:0) + (status?1:0);
+
+  return `<section class="view"><div class="wrap"><div class="page-head"><div><h1>全部番剧</h1>
+    <p>全量番剧库，含当季新番与历史老番（与「新番」页重叠属正常）</p></div>${freshBar()}</div>
+    <div class="lib-layout">
+      <div class="filter-bar">
+        ${tagGroups.map(([label, items])=>`<div class="filter-row">
+          <span class="filter-dim">${label}</span>
+          <div class="chips">${items.map(t=>{
+            const on = isTagOn(t, types);
+            return `<label class="chip${on?" on":""}"><input type="checkbox" data-f-type="${esc(t)}" ${on?"checked":""}>${esc(t)}</label>`;
+          }).join("")}</div>
+        </div>`).join("")}
+        <div class="filter-row"><span class="filter-dim">状态</span>
+          <div class="chips">${ALL_STATUS.map(s=>`<label class="chip${status===s[0]?" on":""}"><input type="checkbox" data-f-status="${s[0]}" ${status===s[0]?"checked":""}>${s[1]}</label>`).join("")}</div>
+        </div>
+        <div class="filter-row"><span class="filter-dim">年份</span>
+          <div class="chips">${years.map(y=>`<label class="chip${year===y?" on":""}"><input type="checkbox" data-f-year="${y}" ${year===y?"checked":""}>${y}</label>`).join("")}</div>
+        </div>
+        <div class="filter-foot">
+          <span class="filter-tip">${activeCount?`已选 ${activeCount} 个条件`:"可叠加多选"}</span>
+          <button class="btn btn-ghost" data-reset type="button">重置筛选</button>
+        </div>
+      </div>
+      <div class="lib-toolbar"><div class="result-count">共 <b>${total}</b> 部番剧${tag?` · 标签：${esc(tag)}`:""}</div>
+        <div style="display:flex;gap:10px">
+          <div class="search-box" style="max-width:240px"><svg class="svg-icon"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+            <input id="libSearch" placeholder="搜索中文名或原名" value="${esc(kw)}"></div>
+          <select class="select" id="libSort">
+            <option value="broadcast_desc" ${sort==="broadcast_desc"?"selected":""}>放送开始日</option>
+            <option value="hot" ${sort==="hot"?"selected":""}>热度</option>
+            <option value="score" ${sort==="score"?"selected":""}>评分</option></select></div></div>
+      ${pageList.length ? `<div class="lib-grid">${pageList.map(coverCard).join("")}</div>`
+        : `<div class="empty"><h4>${kw?"没有找到相关番剧":(hasFilter?"没有符合筛选条件的番剧":"暂无番剧")}</h4>
+           <p>${kw?"换个关键词，或清除搜索条件":(hasFilter?"试试调整或重置筛选条件":"番剧库尚未同步到数据")}</p>
+           <button class="btn btn-primary" data-reset type="button">重置全部条件</button></div>`}
+      ${pagination(total,server?.page ?? page,per)}
+    </div></div></section>`;
+}
+
+/* ================= 番剧详情 /anime/:id ================= */
+function renderDetail(id){
+  const a = findById(id);
+  if(!a) return `<section class="view"><div class="wrap"><div class="empty" style="margin-top:60px">
+    <h4>番剧不存在或已下架</h4><p>该番剧可能已从库中移除，返回列表继续浏览</p>
+    <button class="btn btn-primary" data-go="/anime/all" type="button">返回全部番剧</button></div></div></section>`;
+
+  const info = `
+    <div class="info-grid">
+      <div><div class="k">放送状态</div><div class="v">${esc(STATUS_CN[a.status])}</div></div>
+      <div><div class="k">总集数</div><div class="v">${a.total!=null?a.total+" 集":"待定"}</div></div>
+      <div><div class="k">已更新集数</div><div class="v">第 ${a.ep} 集</div></div>
+      <div><div class="k">放送开始日</div><div class="v">${a.startDate||"放送时间待定"}</div></div>
+      <div><div class="k">放送星期</div><div class="v">${a.weekday?WEEK_CN[a.weekday]+(a.time?" "+a.time:""):"排期未知"}</div></div>
+      <div><div class="k">评分</div><div class="v">${a.score!=null?a.score.toFixed(1)+" 分":"暂无评分"}</div></div>
+    </div>`;
+
+  const {zone, bar} = renderDetailTracking(a);
+
+  return `<section class="view ${a.track?"":"page-pad"}"><div class="wrap">
+    <div class="detail-grid">
+      <div><div class="detail-cover"><img src="${a.cover}" alt="${esc(a.title)}"></div>
+        ${freshBar()}</div>
+      <div class="detail-title">
+        <h1>${esc(a.title)}</h1><div class="orig">${esc(a.orig)}</div>
+        <div class="detail-tags">${a.tags.map(t=>`<span class="chip" data-f-tag="${esc(t)}">${esc(t)}</span>`).join("")}
+          <span class="chip" style="cursor:default">${a.type}</span></div>
+        ${info}
+        <p class="synopsis">${a.desc ? esc(a.desc) : `<span style="color:var(--text-3)">暂无简介</span>`}</p>
+        ${zone}
+      </div>
+    </div>
+    ${Net.mode === "api" && App.loggedIn ? '<section id="animeMedia" class="media-panel" hidden></section>' : ""}
+  </div>${bar}</section>`;
+}
+
+function renderDetailTracking(a){
+  let zone = "", bar = "";
+  if(a.track){
+    const extra = a.track === "completed"
+      ? `<button class="btn btn-ghost btn-sm" data-undo="${a.id}" type="button">撤销看完</button>
+         <button class="btn btn-ghost btn-sm" data-del="${a.id}" type="button" style="color:var(--red)">永久删除</button>`
+      : a.track === "dropped"
+      ? `<button class="btn btn-ghost btn-sm" data-restore="${a.id}" type="button">恢复追番</button>
+         <button class="btn btn-ghost btn-sm" data-del="${a.id}" type="button" style="color:var(--red)">永久删除</button>`
+      : `${a.track==="wanted"?`<button class="btn btn-ghost btn-sm" data-set="${a.id}|watching" type="button">开始看</button>`:""}
+         <button class="btn btn-ghost btn-sm" data-drop="${a.id}" type="button">取消追番（转为弃番）</button>`;
+    zone = `<div class="track-zone">
+      <div class="tz-head">
+        <button class="track-btn done" style="width:auto;padding:0 16px" data-detail-menu="${a.id}" type="button">${esc(TRACK_CN[a.track])} ▾</button>
+        <span class="badge-count">${a.track==="completed"?`完成于 ${a.finishedAt||"—"}`:a.track==="dropped"?`弃番于 ${a.droppedAt||"—"}`:`加入于 ${a.addedAt||"—"}`}</span>
+      </div>
+      ${progressBlock(a)}
+      ${a.track!=="completed" && a.track!=="dropped" ? `<div class="tz-actions">
+        <button class="btn btn-primary btn-sm" data-plus="${a.id}" type="button">+1 集</button>
+        <button class="btn btn-ghost btn-sm" data-edit="${a.id}" type="button">改集数</button>
+        <button class="btn btn-ghost btn-sm" data-complete="${a.id}" type="button">标记看完</button></div>` : ``}
+      <div class="tz-actions">${extra}</div>
+      <div class="hint">本页只有这一个追番状态按钮：已追番时底部固定主按钮不出现（REQ-ANI-01 §7 / F7 规则 5）。</div>
+    </div>`;
+  } else {
+    bar = `<div class="detail-bar"><div class="inner">
+      <span class="tip">加入后可在「我的追番」管理进度，更新时收到站内提醒</span>
+      <button class="btn btn-primary" data-add="${a.id}" type="button" style="min-width:180px">加入追番</button></div></div>`;
+  }
+
+  return {zone, bar};
+}
+
+/* ================= 我的追番 /me/watching ================= */
+function watchCounts(){
+  if(pageData.stats){
+    const {wanted,watching,dropped} = pageData.stats;
+    return {wanted,watching,dropped,all:wanted+watching};
+  }
+  const f = s => ANIME.filter(a=>a.track===s).length;
+  return {all: f("wanted")+f("watching"), wanted: f("wanted"), watching: f("watching"), dropped: f("dropped")};
+}
+function trackCard(a, seg){
+  let quick;
+  if(seg === "dropped"){
+    quick = `<div class="quick">
+      <button class="btn btn-ghost btn-sm" data-restore="${a.id}" type="button">恢复追番</button>
+      <button class="btn btn-ghost btn-sm" data-del="${a.id}" type="button" style="color:var(--red)">永久删除</button></div>`;
+  } else {
+    quick = `<div class="quick">
+      <button class="btn btn-primary btn-sm" data-plus="${a.id}" type="button">+1 集</button>
+      <button class="btn btn-ghost btn-sm" data-edit="${a.id}" type="button">改集数</button>
+      <button class="btn btn-ghost btn-sm" data-complete="${a.id}" type="button">看完</button>
+      <button class="btn btn-ghost btn-sm" data-watchmenu="${a.id}" type="button">更多</button></div>`;
+  }
+  return `<div class="anime-card track-card">
+    <div class="cover" data-detail="${a.id}"><img src="${a.cover}" alt="${esc(a.title)}">
+      <span class="badge ${a.track}">${TRACK_SHORT[a.track]}</span></div>
+    <div class="card-body"><h4 data-detail="${a.id}">${esc(a.title)}</h4>
+      <div class="card-sub">${a.type} · ${a.weekday?WEEK_CN[a.weekday]+" "+(a.time||""):"排期未知"}</div>
+      ${progressBlock(a)}
+      <div class="next-info">${seg==="dropped"?`弃番于 <b>${a.droppedAt||"—"}</b>`:`下一步：<b>${a.status==="completed"?"已完结":a.status==="stalled"?"复播时间待定":`第 ${a.ep} 集 ${a.weekday?"· "+WEEK_CN[a.weekday]:""}`}</b>`}</div>
+      ${quick}</div></div>`;
+}
+function renderWatching(q){
+  const seg = q.get("status") || "all";
+  const kw = (q.get("q")||"").trim();
+  const sort = q.get("sort") || "updated";
+  const page = Math.max(1, +(q.get("page")||1));
+  const c = watchCounts();
+  const totalTracked = statCounts().total;
+  const server = pageData.list;
+
+  let list = ANIME.filter(a => seg==="all" ? (a.track==="wanted"||a.track==="watching") : a.track===seg);
+  if(!server){
+  if(kw){ const k = kw.toLowerCase(); list = list.filter(a => a.title.toLowerCase().includes(k) || a.orig.toLowerCase().includes(k)); }
+  list.sort((a,b)=>{
+    if(sort === "added") return (b.addedAt||"").localeCompare(a.addedAt||"");
+    if(sort === "broadcast") return (a.weekday||9) - (b.weekday||9);
+    return (b.updatedAt||"").localeCompare(a.updatedAt||"");
+  });
+  }
+  const total = server?.total ?? list.length, per = server?.page_size ?? 20;
+  const pageList = server ? ANIME : list.slice((page-1)*per, page*per);
+
+  let empty;
+  if(kw) empty = `<h4>没有找到相关番剧</h4><p>换个关键词，或清除搜索条件</p><button class="btn btn-primary" data-clear type="button">清除搜索</button>`;
+  else if(!totalTracked) empty = `<h4>还没有在追的番</h4><p>去番剧库挑选想追的作品吧</p><button class="btn btn-primary" data-go="/anime/season" type="button">去新番页</button>`;
+  else empty = `<h4>该状态下暂无番剧</h4><p>切换其他分段看看</p><button class="btn btn-primary" data-go="/me/watching?status=all" type="button">查看全部未完成</button>`;
+
+  return `<section class="view"><div class="wrap">
+    <div class="page-head"><div><h1>我的追番</h1><p>管理追番状态、观看进度与更新提醒 · 已看完请到「已看完」页</p></div>
+      <a class="btn btn-ghost" data-go="/me/completed">已看完 →</a></div>
+    <div class="tabs-bar">
+      <button class="seg-tab ${seg==="all"?"on":""}" data-seg="all" type="button">全部未完成<span class="cnt">${c.all}</span></button>
+      <button class="seg-tab ${seg==="wanted"?"on":""}" data-seg="wanted" type="button">想看<span class="cnt">${c.wanted}</span></button>
+      <button class="seg-tab ${seg==="watching"?"on":""}" data-seg="watching" type="button">在看<span class="cnt">${c.watching}</span></button>
+      <button class="seg-tab ${seg==="dropped"?"on":""}" data-seg="dropped" type="button">弃番<span class="cnt">${c.dropped}</span></button>
+    </div>
+    <div class="toolbar">
+      <div class="search-box"><svg class="svg-icon"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+        <input id="watchSearch" placeholder="在当前分段中搜索番剧（仅本人记录）" value="${esc(kw)}"></div>
+      <select class="select" id="watchSort">
+        <option value="updated" ${sort==="updated"?"selected":""}>最近更新</option>
+        <option value="added" ${sort==="added"?"selected":""}>加入时间</option>
+        <option value="broadcast" ${sort==="broadcast"?"selected":""}>番剧放送时间</option></select>
+    </div>
+    ${total ? `<div class="grid grid-4">${pageList.map(a=>trackCard(a,seg)).join("")}</div>${pagination(total,page,per)}`
+      : `<div class="empty">${empty}</div>`}
+  </div></section>`;
+}
+
+/* ================= 已看完 /me/completed ================= */
+function renderCompleted(q){
+  const server = pageData.list;
+  const year = q.get("year") || "";
+  const page = Math.max(1, +(q.get("page")||1));
+  let list = ANIME.filter(a => a.track === "completed");
+  const totalAll = pageData.stats?.completed ?? list.length;
+  if(year) list = list.filter(a => a.finishedAt?.slice(0,4) === year);
+  const groups = {};
+  const unknown = pageData.unknown ?? [];
+  if(server){
+    pageData.groups.forEach(g=>{groups[g.quarter] = g;});
+  } else list.forEach(a=>{
+    const qq = a.finishedAt ? quarterOf(a.finishedAt) : null;
+    if(!qq){ unknown.push(a); return; }
+    (groups[qq.key] = groups[qq.key] || {label: qq.label, items: []}).items.push(a);
+  });
+  Object.values(groups).forEach(g => g.items.sort((a,b)=> (b.finishedAt||"").localeCompare(a.finishedAt||"")));
+  const keys = Object.keys(groups).sort().reverse();
+  const years = [...new Set(pageData.stats
+    ? pageData.stats.quarters.map(q=>q.quarter.slice(0,4))
+    : ANIME.filter(a=>a.track==="completed" && a.finishedAt).map(a=>a.finishedAt.slice(0,4)))].sort().reverse();
+
+  let body = "";
+  keys.forEach(k=>{
+    const g = groups[k];
+    body += `<div class="quarter-group"><div class="quarter-head"><h3>${g.label}</h3>
+      <span class="badge-count">${g.count ?? g.items.length} 部</span></div>
+      <div class="grid grid-4">${g.items.map(a=>`
+        <div class="anime-card track-card"><div class="cover" data-detail="${a.id}">
+          <img src="${a.cover}" alt="${esc(a.title)}"><span class="badge completed">已看完</span></div>
+          <div class="card-body"><h4 data-detail="${a.id}">${esc(a.title)}</h4>
+            <div class="card-sub">完成于 ${a.finishedAt}</div>
+            ${progressBlock(a)}
+            <div class="quick">
+              <button class="btn btn-ghost btn-sm" data-undo="${a.id}" type="button">撤销看完</button>
+              <button class="btn btn-ghost btn-sm" data-del="${a.id}" type="button" style="color:var(--red)">永久删除</button></div>
+          </div></div>`).join("")}</div></div>`;
+  });
+  if(unknown.length){
+    body += `<div class="quarter-group"><div class="quarter-head"><h3>时间未知</h3>
+      <span class="badge-count">${server?.time_unknown.count ?? unknown.length} 部</span></div>
+      <div class="grid grid-4">${unknown.map(a=>`
+        <div class="anime-card track-card"><div class="cover" data-detail="${a.id}">
+          <img src="${a.cover}" alt="${esc(a.title)}"><span class="badge completed">已看完</span></div>
+          <div class="card-body"><h4>${esc(a.title)}</h4><div class="card-sub">完成时间缺失</div>
+            ${progressBlock(a)}
+            <div class="quick"><button class="btn btn-ghost btn-sm" data-undo="${a.id}" type="button">撤销看完</button></div></div></div>`).join("")}</div></div>`;
+  }
+
+  return `<section class="view"><div class="wrap">
+    <div class="page-head"><div><h1>已看完</h1><p>按完成时间所在季度归档，最新在前 · 累计看完 ${totalAll} 部</p></div>
+      <select class="select" id="compYear"><option value="">全部年份</option>
+        ${years.map(y=>`<option value="${y}" ${year===y?"selected":""}>${y} 年</option>`).join("")}</select></div>
+    ${body || `<div class="empty"><h4>还没有看完的番剧</h4><p>追完一部就会出现在这里</p>
+      <button class="btn btn-primary" data-go="/me/watching" type="button">去我的追番</button></div>`}
+    ${server ? pagination(server.total,server.page,server.page_size) : ""}
+  </div></section>`;
+}
+
+/* ================= 个人中心 /me ================= */
+function statCounts(){
+  if(pageData.stats) return pageData.stats;
+  const f = s => ANIME.filter(a=>a.track===s).length;
+  return {wanted:f("wanted"), watching:f("watching"), completed:f("completed"), dropped:f("dropped"), total:f("wanted")+f("watching")+f("completed")+f("dropped")};
+}
+function maskMail(mail){ const [u,d] = mail.split("@"); return `${u.slice(0,2)}***@${d}`; }
+
+function renderMe(){
+  const s = statCounts();
+  const hot = ANIME.slice().sort((a,b)=>b.hot-a.hot).slice(0,4);
+  return `<section class="view"><div class="wrap">
+    <div class="page-head"><div><h1>个人中心</h1><p>账号资料、追番概览与常用入口</p></div></div>
+    <div class="me-head"><span class="avatar">${esc(App.user.name.charAt(0).toUpperCase())}</span>
+      <div class="meta"><b>${esc(App.user.name)}</b>
+        <div>${maskMail(App.user.mail)} · 加入于 ${App.user.joined}</div></div>
+      <button class="btn btn-ghost" data-go="/me/security" type="button">账号安全</button></div>
+    <div class="stat-cards">
+      <div class="stat-card" data-go="/me/watching?status=wanted"><div class="k">想看</div><b>${s.wanted}</b></div>
+      <div class="stat-card" data-go="/me/watching?status=watching"><div class="k">在看</div><b>${s.watching}</b></div>
+      <div class="stat-card" data-go="/me/completed"><div class="k">看完</div><b>${s.completed}</b></div>
+      <div class="stat-card" data-go="/me/watching?status=dropped"><div class="k">弃番</div><b>${s.dropped}</b></div>
+    </div>
+    <div class="entry-list">
+      <div class="entry" data-go="/me/stats">📊 个人统计</div>
+      <div class="entry" data-go="/me/settings">⚙️ 设置</div>
+      <div class="entry" data-go="/me/security">🔒 账号安全</div>
+      <div class="entry" id="logoutEntry">🚪 退出登录</div>
+    </div>
+    <div class="block" style="margin-top:36px"><div class="section-head"><span class="section-title">本周热门</span>
+      <a class="more-link" data-go="/anime/all?sort=hot">去番剧库 →</a></div>
+      <div class="grid grid-4">${hot.map(coverCard).join("")}</div></div>
+  </div></section>`;
+}
+
+/* ================= 个人统计 /me/stats ================= */
+function renderStats(){
+  const s = statCounts();
+  const denom = s.completed + s.watching + s.wanted;
+  const rate = pageData.stats ? s.completion_rate : (denom ? Math.round(s.completed / denom * 100) : null);
+  const qmap = {};
+  if(pageData.stats) s.quarters.forEach(q=>{qmap[q.quarter] = {label:esc(q.label), n:q.count};});
+  else ANIME.filter(a=>a.track==="completed").forEach(a=>{
+    if(!a.finishedAt) return;
+    const qq = quarterOf(a.finishedAt);
+    qmap[qq.key] = (qmap[qq.key] || {label: qq.label, n: 0}); qmap[qq.key].n++;
+  });
+  const qkeys = Object.keys(qmap).sort().reverse();
+  const shown = App.showAllQuarters ? qkeys : qkeys.slice(0,8);
+  const maxN = Math.max(1, ...qkeys.map(k=>qmap[k].n));
+  const bars = [["想看", s.wanted, "--blue"], ["在看", s.watching, "--primary"], ["看完", s.completed, "--green"], ["弃番", s.dropped, "--text-3"]];
+
+  if(!s.total){
+    return `<section class="view"><div class="wrap"><div class="page-head"><div><h1>个人统计</h1></div></div>
+      <div class="empty"><h4>还没有追番记录</h4><p>去番剧库看看吧</p>
+      <button class="btn btn-primary" data-go="/anime/all" type="button">去番剧库</button></div></div></section>`;
+  }
+
+  return `<section class="view"><div class="wrap">
+    <div class="page-head"><div><h1>个人统计</h1><p>口径与「我的追番」「已看完」一致，完成率分母不含弃番</p></div></div>
+    <div class="stat-cards" style="grid-template-columns:repeat(3,1fr)">
+      <div class="stat-card"><div class="k">累计追番（四态之和，含弃番）</div><b>${s.total}</b></div>
+      <div class="stat-card"><div class="k">看完数</div><b>${s.completed}</b></div>
+      <div class="stat-card"><div class="k">完成率 = 看完 ÷（看完+在看+想看）</div><b>${rate===null?"--":rate+"%"}</b></div>
+    </div>
+    <div class="block"><div class="section-head"><span class="section-title">状态分布</span></div>
+      ${bars.map(b=>`<div class="bar-row"><div class="bar-top"><span>${b[0]}</span><span>${b[1]} 部</span></div>
+        <div class="bar"><i style="width:${s.total?Math.round(b[1]/s.total*100):0}%;background:var(${b[2]})"></i></div></div>`).join("")}
+    </div>
+    <div class="block"><div class="section-head"><span class="section-title">季度分布（按完成时间）</span>
+      <span class="badge-count">合计 ${s.completed} 部</span></div>
+      ${shown.map(k=>`<div class="bar-row"><div class="bar-top"><span>${qmap[k].label}</span><span>${qmap[k].n} 部</span></div>
+        <div class="bar"><i style="width:${Math.round(qmap[k].n/maxN*100)}%"></i></div></div>`).join("") || `<p class="hint">暂无已完成记录</p>`}
+      ${qkeys.length > 8 ? `<button class="btn btn-ghost btn-sm" data-expand="1" type="button">${App.showAllQuarters?"收起":"展开全部（共 "+qkeys.length+" 个季度）"}</button>` : ""}
+    </div>
+  </div></section>`;
+}
+
+/* ================= 设置 /me/settings ================= */
+function renderSettings(){
+  return `<section class="view"><div class="wrap">
+    <div class="page-head"><div><h1>设置</h1><p>用户级开关，按账号存储、跨设备一致</p></div></div>
+    <div class="setting-row">
+      <div><div style="font-weight:600">更新提醒</div>
+        <div class="hint" style="margin-top:4px">仅对「在看」番剧的新集提醒；关闭后停止生成新提醒，已有未读提醒仍保留；重新开启不补发关闭期间错过的集数。</div></div>
+      <button type="button" class="switch ${App.noticeOn?"on":""}" role="switch" aria-checked="${App.noticeOn}" aria-label="更新提醒" data-setting="notice"></button>
+    </div>
+    <p class="hint">后续新增设置项追加到本页，不新建入口（REQ-ACC-03 F5）。</p>
+  </div></section>`;
+}
+
+/* ================= 账号安全 /me/security ================= */
+function renderSecurity(){
+  return `<section class="view"><div class="wrap">
+    <div class="page-head"><div><h1>账号安全</h1><p>修改密码会吊销其他设备的凭证；修改邮箱需当前密码确认</p></div></div>
+    <div class="form-card"><h3>修改密码</h3>
+      <div class="field"><label>当前密码</label><input class="input" id="pwOld" type="password" placeholder="请输入当前密码">
+        <div class="field-err" id="pwOldErr"></div></div>
+      <div class="field"><label>新密码</label><input class="input" id="pwNew" type="password" placeholder="6-20 位字符">
+        <div class="field-err" id="pwNewErr"></div></div>
+      <div class="field"><label>确认新密码</label><input class="input" id="pwNew2" type="password" placeholder="请再次输入新密码">
+        <div class="field-err" id="pwNew2Err"></div></div>
+      <button class="btn btn-primary" id="pwSubmit" type="button">确认修改</button></div>
+    <div class="form-card"><h3>修改邮箱</h3>
+      <div class="field"><label>新邮箱</label><input class="input" id="mailNew" type="email" placeholder="当前：${esc(maskMail(App.user.mail))}">
+        <div class="field-err" id="mailErr"></div></div>
+      <div class="field"><label>当前密码</label><input class="input" id="mailPw" type="password" placeholder="请输入当前密码确认身份">
+        <div class="field-err" id="mailPwErr"></div></div>
+      <button class="btn btn-primary" id="mailSubmit" type="button">保存邮箱</button></div>
+  </div></section>`;
+}
+
+/* ================= 提醒列表 /me/notifications ================= */
+function renderNotifications(q){
+  const tab = q.get("tab") || "all";
+  const unread = Net.mode === "api" ? App.unread : NOTIFS.filter(n=>!n.isRead).length;
+  const list = (tab === "unread" ? NOTIFS.filter(n=>!n.isRead) : NOTIFS)
+    .slice().sort((a,b)=> (b.createdAt||"").localeCompare(a.createdAt||""));
+  let body;
+  if(!list.length){
+    body = `<div class="empty"><h4>${tab==="unread"?"没有未读提醒":"暂无提醒"}</h4>
+      <p>${tab==="unread"?"所有提醒都已读过":"「在看」的番剧更新新集后会出现在这里"}</p></div>`;
+  } else {
+    body = list.map(n=>{
+      const a = findById(n.animeId);
+      const title = n.title ?? a?.title ?? "番剧";
+      const cover = n.cover ?? a?.cover ?? "assets/cover-01.jpg";
+      return `<div class="notif-item ${n.isRead?"":"unread"}" data-read="${n.id}">
+        <img src="${cover}" alt="${esc(title)}">
+        <div class="notif-main"><h4>《${esc(title)}》更新至第 ${n.episode} 集</h4>
+          <div>${a ? "你看到第 "+a.watched+" 集 · " : ""}${esc(n.createdAt)} · 点击进入详情</div></div>
+        ${n.isRead?"":`<span class="unread-flag">未读</span>`}</div>`;
+    }).join("");
+  }
+  return `<section class="view"><div class="wrap">
+    <div class="page-head"><div><h1>提醒</h1><p>仅提醒「在看」且尚未看到最新集的番剧 · 未读 ${unread} 条</p></div>
+      <button class="btn btn-ghost" data-readall type="button" ${unread?"":"disabled"}>全部已读</button></div>
+    <div class="tabs-bar">
+      <button class="seg-tab ${tab==="all"?"on":""}" data-ntab="all" type="button">全部${tab==="all" ? `<span class="cnt">${pageData.list?.total ?? NOTIFS.length}</span>` : ""}</button>
+      <button class="seg-tab ${tab==="unread"?"on":""}" data-ntab="unread" type="button">未读<span class="cnt">${unread}</span></button>
+    </div>
+    ${body}
+    ${pageData.list ? pagination(pageData.list.total,pageData.list.page,pageData.list.page_size) : ""}
+  </div></section>`;
+}
+
+/* ================= 本周日历 /calendar ================= */
+function renderCalendar(){
+  const watching = ANIME.filter(a=>a.track==="watching");
+  const byDay = {};
+  const unknown = [];
+  watching.forEach(a=>{ if(a.weekday){ (byDay[a.weekday] = byDay[a.weekday]||[]).push(a); } else unknown.push(a); });
+  const date = new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Shanghai"}).format(new Date());
+  const today = pageData.week ? pageData.week.find(day=>day.date===date)?.weekday : TODAY_WEEKDAY;
+  let cols = "";
+  for(let d=1; d<=7; d++){
+    const list = byDay[d] || [];
+    cols += `<div class="cal-col ${d===today?"today":""}"><h5><span>${WEEK_CN[d]}</span>
+      <span class="badge-count">${d===today?"今天":list.length+" 部"}</span></h5>
+      ${list.map(a=>`<div class="cal-item" data-detail="${a.id}"><b>${esc(a.title)}</b>
+        <span>${a.time||"--:--"} · ${a.ep>a.watched?`<span class="upd">已更新第 ${a.ep} 集</span>`:"已看到最新"}</span></div>`).join("") || `<span class="hint">无更新</span>`}
+    </div>`;
+  }
+  return `<section class="view"><div class="wrap">
+    <div class="page-head"><div><h1>本周追番日历</h1><p>仅展示「在看」番剧，按放送星期分组；放送星期未知的归入「排期未知」</p></div></div>
+    ${watching.length ? `<div class="cal-grid">${cols}</div>
+      ${unknown.length?`<div class="block" style="margin-top:26px"><div class="section-head"><span class="section-title">排期未知</span></div>
+        <div class="grid grid-4">${unknown.map(coverCard).join("")}</div></div>`:""}`
+      : `<div class="empty"><h4>还没有在追的番剧</h4><p>去番剧库挑一部，日历会按放送星期自动排好</p>
+        <button class="btn btn-primary" data-go="/anime/all" type="button">去番剧库</button></div>`}
+  </div></section>`;
+}
+
+/* ================= AI 口味推荐 ================= */
+function aiItemHtml(a, reason){
+  const meta = [
+    a.type || "TV",
+    a.year ? String(a.year) : "",
+    a.total != null ? `共 ${a.total} 集` : "集数待定"
+  ].filter(Boolean).map(x=>`<span>${esc(x)}</span>`).join(`<span>·</span>`);
+  return `<div class="ai-item" data-detail="${a.id}">
+    <img src="${a.cover}" alt="">
+    <div>
+      <h4>${esc(a.title)}</h4>
+      <div class="ai-meta">${meta}</div>
+      <div class="ai-reason">${esc(reason || "与你最近的追番口味相近，可以试试。")}</div>
+    </div>
+    <div class="ai-score">${a.score == null ? "—" : a.score.toFixed(1)}</div>
+  </div>`;
+}
+
+function renderAi(){
+  const taste = pageData.taste || null;
+  const err = pageData.tasteError || null;
+  const items = pageData.tasteItems || [];
+  const btnText = taste ? "换一批" : (err ? "重试" : "生成推荐");
+
+  let body;
+  if(err){
+    const code = err.code;
+    if(code === 2100){
+      body = `<div class="empty" style="margin:40px 0">
+        <h4>AI 推荐还没启用</h4>
+        <p>${esc(err.message)}</p>
+        <p style="margin-top:12px">在 <code>backend/.env</code> 里填上 <code>DEEPSEEK_API_KEY</code>，并把 <code>AI_ENABLED=true</code>，重启后端就能用了。</p>
+      </div>`;
+    } else if(code === 1001){
+      body = `<div class="empty" style="margin:40px 0">
+        <h4>还没有追番记录</h4>
+        <p>${esc(err.message)}</p>
+        <div style="margin-top:16px"><button class="btn btn-primary" data-go="/anime/all" type="button">去挑几部</button></div>
+      </div>`;
+    } else if(code === 1100 || code === 1105){
+      body = `<div class="empty" style="margin:40px 0">
+        <h4>请先登录</h4><p>登录后才能根据你的追番情况做推荐</p>
+        <div style="margin-top:16px"><button class="btn btn-primary" data-go-auth type="button">去登录</button></div>
+      </div>`;
+    } else {
+      body = `<div class="empty" style="margin:40px 0">
+        <h4>这次没生成出来</h4><p>${esc(err.message)}</p>
+        <div style="margin-top:16px"><button class="btn btn-primary" data-ai-refresh type="button">重试一次</button></div>
+      </div>`;
+    }
+  } else if(!taste){
+    body = App.loggedIn
+      ? `<div class="empty" style="margin:40px 0">
+          <h4>点一下生成推荐</h4>
+          <p>AI 会先读你已看完、正在追和想看的番剧，总结口味，再从库里挑几部你没追过的。</p>
+        </div>`
+      : `<div class="empty" style="margin:40px 0">
+          <h4>登录后才有口味画像</h4>
+          <p>AI 需要知道你在追什么，才能总结口味、推荐下一部。</p>
+          <div style="margin-top:16px"><button class="btn btn-primary" data-go-auth type="button">去登录</button></div>
+        </div>`;
+  } else {
+    const p = taste.profile || {};
+    const tags = (taste.top_tags || []).map(t=>`<span class="chip">${esc(t)}</span>`).join("");
+    const list = items.map((a, i)=> aiItemHtml(a, (taste.items?.[i] || {}).reason)).join("");
+    body = `<div class="ai-top">
+      <div class="ai-card">
+        <div class="ai-card-head"><h3>你的口味画像</h3>
+          <span class="badge-count">${taste.cached ? "缓存结果" : "AI 现场生成"}</span></div>
+        <p class="ai-summary">${esc(taste.summary)}</p>
+        <div class="ai-tags">${tags || `<span class="chip">暂无标签</span>`}</div>
+      </div>
+      <div class="ai-card">
+        <div class="ai-card-head"><h3>素材来源</h3></div>
+        <div class="ai-counts">
+          <div class="ai-count done"><b>${p.completed || 0}</b><span>已看完</span></div>
+          <div class="ai-count now"><b>${p.watching || 0}</b><span>正在追</span></div>
+          <div class="ai-count want"><b>${p.wanted || 0}</b><span>想看</span></div>
+        </div>
+        <div class="ai-foot"><span>模型 ${esc(taste.model || "deepseek-chat")}</span>
+          <span>第 ${App.aiPage || 1} 批 · ${items.length} 部</span></div>
+      </div>
+    </div>
+    <div class="section-head"><span class="section-title">下一部看什么</span>
+      <span class="badge-count">点击卡片进入详情</span></div>
+    <div class="ai-list">${list || `<div class="empty"><h4>这次没有合适的</h4><p>库里可推荐的番太少，先同步些数据再看</p></div>`}</div>`;
+  }
+
+  return `<section class="view"><div class="wrap">
+    <div class="page-head">
+      <div><h1>AI 推荐</h1><p>根据你已看完和正在追的番剧，总结口味并挑出接下来该看的</p></div>
+      <button class="btn btn-primary" data-ai-refresh type="button">${btnText}</button>
+    </div>
+    <div data-ai-body>${body}</div>
+  </div></section>`;
+}
+
+async function refreshTaste(force){
+  if(Net.mode !== "api"){ toast("AI 推荐需要先连接后端服务", "error"); return; }
+  if(App.aiLoading) return;
+  App.aiLoading = true;
+  /* 「换一批」换的是候选池里的下一批番，不只是重写理由 */
+  if(force) App.aiPage = (App.aiPage || 1) + 1;
+  if(!App.aiPage) App.aiPage = 1;
+  const btn = document.querySelector("[data-ai-refresh]");
+  if(btn){ btn.disabled = true; btn.textContent = "生成中…"; }
+  const host = document.querySelector("[data-ai-body]");
+  if(host) host.innerHTML = `<div class="ai-skel">${`<div class="ai-skel-row"></div>`.repeat(3)}</div>`;
+  try{
+    const data = await API.aiTaste({limit:5, page:App.aiPage, force: !!force});
+    pageData.taste = data;
+    pageData.tasteItems = (data?.items ?? []).map(animeView);
+    pageData.tasteError = null;
+    toast("推荐已更新", "success");
+  }catch(e){
+    pageData.taste = null;
+    pageData.tasteItems = [];
+    pageData.tasteError = {code:e.code || 0, message:e.message || "生成失败，请稍后重试"};
+    if(e.code !== 2100) toast(e.message || "生成失败", "error");
+  }finally{
+    App.aiLoading = false;
+  }
+  if(parseHash().path === "/ai") render();
+}
+
+/* ================= 404 ================= */
+function render404(path){
+  return `<section class="view"><div class="wrap"><div class="empty" style="margin-top:70px">
+    <h4>页面不存在</h4><p>没有找到 ${esc(path)} 对应的页面，检查地址或回到首页</p>
+    <div style="display:flex;gap:12px;justify-content:center">
+      <button class="btn btn-primary" data-go="/" type="button">返回首页</button>
+      <button class="btn btn-ghost" data-go="/anime/all" type="button">搜索番剧</button></div></div></div></section>`;
+}
+
+/* ================= 业务操作 ================= */
+function curFull(){
+  let raw = location.hash.replace(/^#/, "") || "/";
+  return raw.startsWith("/") ? raw : "/" + raw;
+}
+function go(path, replace){
+  const target = path.startsWith("/") ? path : "/" + path;
+  if(replace){ history.replaceState(null, "", "#" + target); navigate(); }
+  else if(("#" + target) !== location.hash){ location.hash = target; }
+  else { navigate(); }
+}
+function modifyQuery(patch, path){
+  const {path: cur, q} = parseHash();
+  Object.keys(patch).forEach(k=>{
+    const v = patch[k];
+    if(v === null || v === undefined || v === "") q.delete(k); else q.set(k, v);
+  });
+  const s = q.toString();
+  App.keepScroll = window.scrollY;
+  go((path || cur) + (s ? "?" + s : ""), true);
+}
+
+/* 写入口统一走这里：真接口模式以服务端返回为准；mock 模式执行本地变更 */
+async function commitTrack(a, payload, localApply){
+  try{
+    if(Net.mode === "api"){
+      const dto = await API.patchTrack(a.trackId, {...payload, version:a.version});
+      if(dto) applyTrack(a, dto);
+    } else {
+      localApply();
+      a.version = (a.version || 0) + 1;
+    }
+    return true;
+  }catch(e){
+    if(e.code === 1003){
+      toast("数据已更新，请刷新后重试", "error");
+      if(Net.mode === "api"){
+        try{ const fresh = await API.track(a.trackId); if(fresh) applyTrack(a, fresh); render(); }
+        catch(_){ render(); }
+      }
+      return false;
+    }
+    toast(e.message || "操作失败，请稍后重试", "error");
+    return false;
+  }
+}
+
+async function addTrack(id){
+  const a = findById(id); if(!a) return;
+  if(!App.loggedIn){
+    toast("请先登录后再加入追番");
+    go("/login?redirect=" + encodeURIComponent(curFull()), true);
+    return;
+  }
+  if(a.track){ toast("已在追番中：" + TRACK_CN[a.track]); return; }
+  try{
+    if(Net.mode === "api"){
+      const dto = await API.addTrack(a.id, "wanted", 0);
+      if(dto) applyTrack(a, dto);
+    } else {
+      a.track = "wanted"; a.watched = 0; a.addedAt = TODAY; a.version = (a.version || 0) + 1;
+    }
+    toast("已加入追番（想看）", "success"); await navigate();
+  }catch(e){
+    if(e.code === 1104){ toast("已在追番中", "info"); return; }
+    toast(e.message || "操作失败，请稍后重试", "error");
+  }
+}
+async function setTrack(id, status){
+  const a = findById(id); if(!a) return;
+  if(status === "completed"){ completeAnime(id); return; }
+  const payload = status === "wanted" ? {status:"wanted", watched_episodes:0} : {status:"watching"};
+  const ok = await commitTrack(a, payload, () => {
+    a.track = status;
+    if(status === "watching" && !a.startedAt) a.startedAt = TODAY;
+    if(status === "wanted"){ a.startedAt = null; a.watched = 0; }
+  });
+  if(!ok) return;
+  toast("已标记为「" + TRACK_SHORT[status] + "」", "success"); await navigate();
+}
+async function plusOne(id){
+  const a = findById(id); if(!a || !a.track) return;
+  if(a.total != null && a.watched >= a.total){ toast("已达到总集数，可标记看完", "error"); return; }
+  const next = a.watched + 1;
+  const ok = await commitTrack(a, {watched_episodes: next}, () => {
+    a.watched = next;
+    if(a.track === "wanted"){ a.track = "watching"; a.startedAt = TODAY; }
+  });
+  if(!ok) return;
+  if(a.total != null && a.watched >= a.total){
+    toast("已看完最后一集", "success");
+    await navigate();
+    confirmModal("标记看完", `《${esc(a.title)}》已看完最后一集，是否标记为「看完」并归档到已看完页？`, "标记看完", ()=>{ completeAnime(id); });
+    return;
+  }
+  toast("已更新观看进度：第 " + a.watched + " 集", "success"); await navigate();
+}
+async function completeAnime(id){
+  const a = findById(id); if(!a) return;
+  const ok = await commitTrack(a, {status:"completed"}, () => {
+    if(a.total != null) a.watched = a.total;   /* 总集数未知时保持原值，不写 0 */
+    a.track = "completed"; a.finishedAt = TODAY;
+  });
+  if(!ok) return;
+  toast("已标记《" + a.title + "》看完", "success"); await navigate();
+}
+async function undoComplete(id){
+  const a = findById(id); if(!a) return;
+  const ok = await commitTrack(a, {status:"watching"}, () => {
+    a.track = "watching"; a.finishedAt = null; a.finishedQuarter = null;
+  });
+  if(!ok) return;
+  toast("已撤销看完，回到「在看」", "success"); await navigate();
+}
+async function dropAnime(id){
+  const a = findById(id); if(!a) return;
+  confirmModal("取消追番", `取消后《${esc(a.title)}》将转入「弃番」分段，记录与进度保留、可随时恢复。`, "转为弃番", async ()=>{
+    const ok = await commitTrack(a, {status:"dropped"}, () => { a.track = "dropped"; a.droppedAt = TODAY; });
+    if(!ok) return;
+    toast("已取消追番，转入弃番", "success"); await navigate();
+  });
+}
+async function restoreAnime(id){
+  const a = findById(id); if(!a) return;
+  const target = a.watched > 0 ? "watching" : "wanted";
+  const ok = await commitTrack(a, {status:target}, () => {
+    a.track = target; a.droppedAt = null;
+    if(a.watched === 0) a.startedAt = null;
+  });
+  if(!ok) return;
+  toast("已恢复追番到「" + TRACK_SHORT[target] + "」", "success"); await navigate();
+}
+function deleteRecord(id){
+  const a = findById(id); if(!a) return;
+  confirmModal("永久删除", `确定永久删除《${esc(a.title)}》吗？<br>删除后该番的进度与已看完记录将一并消失，且无法恢复。`, "确认删除", async ()=>{
+    try{
+      if(Net.mode === "api") await API.removeTrack(a.trackId, a.version);
+    }catch(e){
+      toast(e.message || "删除失败，请稍后重试", "error"); return;
+    }
+    /* 只删追番记录，番剧仍在库中，回到「未追」状态（REQ-ANI-02 F6） */
+    applyTrack(a, null);
+    a.trackId = null; a.finishedQuarter = null; a.updatedAt = null;
+    for(let k = NOTIFS.length - 1; k >= 0; k--){ if(NOTIFS[k].animeId === +id && !NOTIFS[k].isRead) NOTIFS.splice(k, 1); }
+    toast("已永久删除", "success"); await navigate();
+  }, true);
+}
+function editEp(id){
+  const a = findById(id); if(!a) return;
+  openModal(`<h3>修改观看集数</h3>
+    <p style="margin-bottom:10px">${esc(a.title)}（${a.total!=null?"共 "+a.total+" 集":"总集数待定"}）</p>
+    <input class="input" id="epInput" type="number" min="0" value="${a.watched}" placeholder="输入已看集数">
+    <div class="field-err" id="epErr"></div>
+    <div class="modal-actions" style="margin-top:18px">
+      <button class="btn btn-ghost" data-modal-close type="button">取消</button>
+      <button class="btn btn-primary" id="epSave" type="button">保存</button></div>`);
+  $("epSave").onclick = async () => {
+    const v = parseInt($("epInput").value, 10);
+    const err = $("epErr");
+    if(isNaN(v) || v < 0){ err.textContent = "请输入正确的集数"; err.classList.add("show"); return; }
+    if(a.total != null && v > a.total){ err.textContent = "最多只能记录到第 " + a.total + " 集"; err.classList.add("show"); return; }
+    const prev = a.watched;
+    const apply = async () => {
+      const wasCompleted = a.track === "completed";
+      const ok = await commitTrack(a, {watched_episodes:v}, () => {
+        a.watched = v;
+        if(v > 0 && a.track === "wanted"){ a.track = "watching"; a.startedAt = TODAY; }
+        if(v === 0 && a.track === "watching"){ a.track = "wanted"; a.startedAt = null; } /* 改 0 回想看，不弹确认 */
+        if(wasCompleted && v < prev){ a.track = "watching"; a.finishedAt = null; a.finishedQuarter = null; }
+      });
+      if(!ok) return;
+      closeModal(); toast("集数已更新", "success"); await navigate();
+    };
+    if(a.track === "completed" && v < (a.total != null ? a.total : prev)){
+      closeModal();
+      confirmModal("状态将回退", a.total != null ? "集数已少于总集数，状态将回到「在看」。" : "集数已回退，状态将回到「在看」。", "确认", apply);
+      return;
+    }
+    await apply();
+  };
+}
+
+/* 列表卡片菜单：已追番 → 取消追番 / 进入管理；已弃番 → 恢复 / 进入管理 */
+function showMenu(id, anchor, mode){
+  const a = findById(id); if(!a) return;
+  closeMenu();
+  let items = "";
+  if(mode === "watch"){
+    items = `<div class="pm-item" data-drop="${a.id}">取消追番（转为弃番）</div>`;
+  } else if(a.track === "dropped"){
+    items = `<div class="pm-item" data-restore="${a.id}">恢复追番</div>
+      <div class="pm-item" data-go="/me/watching?status=dropped">进入管理</div>`;
+  } else {
+    items = `<div class="pm-item danger" data-drop="${a.id}">取消追番（转为弃番）</div>
+      <div class="pm-item" data-go="/me/watching">进入管理</div>`;
+  }
+  const menu = document.createElement("div");
+  menu.className = "pop-menu show"; menu.id = "popMenu"; menu.innerHTML = items;
+  document.body.appendChild(menu);
+  const r = anchor.getBoundingClientRect();
+  const mw = menu.offsetWidth, mh = menu.offsetHeight;
+  menu.style.left = Math.min(r.left, window.innerWidth - mw - 12) + "px";
+  menu.style.top = (r.bottom + mh > window.innerHeight ? r.top - mh - 6 : r.bottom + 6) + "px";
+}
+function closeMenu(){ const m = $("popMenu"); if(m) m.remove(); }
+
+/* ================= 路由 ================= */
+function parseHash(){
+  let raw = location.hash.replace(/^#/, "");
+  if(!raw) raw = "/";
+  const i = raw.indexOf("?");
+  const path = (i >= 0 ? raw.slice(0, i) : raw) || "/";
+  const q = new URLSearchParams(i >= 0 ? raw.slice(i + 1) : "");
+  return {path, q};
+}
+const NEED_AUTH = ["/me", "/me/watching", "/me/completed", "/me/notifications", "/me/stats", "/me/settings", "/me/security", "/calendar"];
+
+function updateChrome(path){
+  const isAuth = path === "/login" || path === "/register";
+  $("mainNav").style.display = isAuth ? "none" : "block";
+  $("navAuth").style.display = App.loggedIn ? "none" : "flex";
+  $("userMenuWrap").style.display = App.loggedIn ? "block" : "none";
+  $("bellBtn").style.display = App.loggedIn ? "flex" : "none";
+  const unread = Net.mode === "api" ? App.unread : NOTIFS.filter(n=>!n.isRead).length;
+  const dot = $("bellDot");
+  if(App.loggedIn && unread > 0){ dot.style.display = "flex"; dot.textContent = unread > 99 ? "99+" : unread; }
+  else dot.style.display = "none";
+  $("navAvatar").textContent = App.loggedIn ? App.user.name.charAt(0).toUpperCase() : "";
+  $("ddName").textContent = App.loggedIn ? App.user.name : "";
+  $("ddMail").textContent = App.loggedIn ? App.user.mail : "";
+  document.querySelectorAll(".nav-link").forEach(n=>{
+    const t = n.getAttribute("data-go");
+    const on = (t === "/" && path === "/") || (t !== "/" && path === t);
+    n.classList.toggle("active", !!on);
+  });
+}
+
+function render(){
+  disposeMedia?.();
+  disposeMedia = null;
+  const {path, q} = parseHash();
+  if((path === "/login" || path === "/register") && App.loggedIn){ history.replaceState(null,"","#/"); return navigate(); }
+  if(NEED_AUTH.includes(path) && !App.loggedIn){
+    toast("请先登录");
+    history.replaceState(null,"","#/login?redirect=" + encodeURIComponent(path + (q.toString()?"?"+q.toString():"")));
+    return render();
+  }
+  updateChrome(path);
+  let html;
+  if(path === "/") html = renderHome();
+  else if(path === "/login") html = authPage("login", q);
+  else if(path === "/register") html = authPage("register", q);
+  else if(path === "/anime/season") html = renderSeason(q);
+  else if(path === "/anime/all") html = renderAll(q);
+  else if(/^\/anime\/\d+$/.test(path)) html = renderDetail(path.split("/")[2]);
+  else if(path === "/me/watching") html = renderWatching(q);
+  else if(path === "/me/completed") html = renderCompleted(q);
+  else if(path === "/me") html = renderMe();
+  else if(path === "/me/stats") html = renderStats();
+  else if(path === "/me/settings") html = renderSettings();
+  else if(path === "/me/security") html = renderSecurity();
+  else if(path === "/me/notifications") html = renderNotifications(q);
+  else if(path === "/calendar") html = renderCalendar();
+  else if(path === "/ai") html = renderAi();
+  else html = render404(path);
+  const isAuth = path === "/login" || path === "/register";
+  $("app").innerHTML = html + (isAuth ? "" : footerHtml());
+  const media = $("animeMedia");
+  if(media){
+    const anime = findById(path.split("/")[2]);
+    import("./assets/media.js").then(({mountMedia})=>{
+      if(!media.isConnected) return;
+      disposeMedia = mountMedia(media, {
+        anime, request:req, apiBase:CONFIG.apiBase, escape:esc,
+        onTrackUpdated(track){
+          applyTrack(anime, track);
+          if(media.isConnected){
+            const zone = $("app").querySelector(".track-zone");
+            if(zone) zone.outerHTML = renderDetailTracking(anime).zone;
+          }
+        }
+      });
+    }).catch(()=>{
+      if(media.isConnected){
+        media.hidden = false;
+        media.textContent = "媒体库加载失败，刷新页面后重试。";
+      }
+    });
+  }
+  if(App.keepScroll != null){ window.scrollTo(0, App.keepScroll); App.keepScroll = null; }
+  else window.scrollTo(0, 0);
+  closeMenu();
+  /* AI 推荐页首次进入自动生成；有结果或已失败则不再重复请求 */
+  if(path === "/ai" && Net.mode === "api" && App.loggedIn && !App.aiLoading
+     && !pageData.taste && !pageData.tasteError){
+    App.aiPage = 1;
+    setTimeout(()=>refreshTaste(false), 0);
+  }
+}
+
+/* ================= 表单 ================= */
+function err(id, msg){ const el = $(id); if(!el) return; el.textContent = msg; el.classList.add("show"); }
+function clearErrs(ids){ ids.forEach(id=>{ const el=$(id); if(el){ el.classList.remove("show"); el.textContent=""; } }); }
+
+async function handleLogin(){
+  const u = $("loginUser").value.trim(), p = $("loginPass").value;
+  clearErrs(["loginUserErr","loginPassErr","loginErr"]);
+  let ok = true;
+  if(!u){ err("loginUserErr","请输入用户名"); ok = false; }
+  if(!p){ err("loginPassErr","请输入密码"); ok = false; }
+  if(!ok) return;
+  const btn = $("loginSubmit"); btn.disabled = true; btn.textContent = "登录中...";
+  try{
+    const data = await API.login(u, p);
+    App.loggedIn = true;
+    App.unread = 0;
+    const usr = data && data.user ? data.user : null;
+    if(usr){
+      App.user.name = usr.username;
+      App.user.mail = usr.email;
+      if(usr.created_at) App.user.joined = String(usr.created_at).slice(0,10);
+    } else { App.user.name = u; }
+    const {q} = parseHash();
+    const r = q.get("redirect") || "";
+    const target = (r.startsWith("/") && !r.startsWith("//")) ? r : "/";
+    toast("登录成功，欢迎回来", "success"); go(target, true);
+  }catch(e){
+    if(e.code === 1101 || e.code === 1100){
+      err("loginErr","用户名或密码错误");
+      $("loginPass").value = ""; $("loginPass").focus();
+    } else if(e.code === 1001){
+      err("loginErr","请输入用户名和密码");
+    } else {
+      err("loginErr", e.message || "登录失败，请稍后重试");
+    }
+  }finally{
+    btn.disabled = false; btn.textContent = "登 录";
+  }
+}
+async function handleRegister(){
+  clearErrs(["regUserErr","regPassErr","regPass2Err","regMailErr"]);
+  const u = $("regUser").value.trim(), p = $("regPass").value, p2 = $("regPass2").value, m = $("regMail").value.trim();
+  /* 校验顺序：去空格 → 判空 → 格式 → 一致性 → 唯一性（REQ-ACC-01 §5） */
+  if(!u){ err("regUserErr","请输入用户名"); return; }
+  if(!p || !p.trim()){ err("regPassErr","请输入密码"); return; }
+  if(!p2){ err("regPass2Err","请再次输入密码"); return; }
+  if(!m){ err("regMailErr","请输入邮箱"); return; }
+  if(!/^[A-Za-z0-9_]{3,20}$/.test(u)){ err("regUserErr","用户名需为 3–20 个字符，且只能包含字母、数字、下划线"); return; }
+  if(p.length < 6 || p.length > 20){ err("regPassErr","密码需为 6–20 位字符"); return; }
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m)){ err("regMailErr","邮箱格式不正确，请检查后重新输入"); return; }
+  if(p !== p2){ err("regPass2Err","密码不一致，请重新输入"); return; }
+  const btn = $("regSubmit"); btn.disabled = true; btn.textContent = "提交中...";
+  try{
+    await API.register({username:u, password:p, password_confirm:p2, email:m});
+    toast("注册成功，请登录", "success");
+    go("/login?registered=1&u=" + encodeURIComponent(u), true);
+  }catch(e){
+    if(e.code === 1102){ err("regUserErr","用户名已存在"); }
+    else if(e.code === 1103){ err("regMailErr","邮箱已被注册"); }
+    else if(e.code === 1001){ err("regMailErr", e.message || "请检查填写内容"); }
+    else { err("regMailErr", e.message || "注册失败，请稍后重试"); }
+  }finally{
+    btn.disabled = false; btn.textContent = "注 册";
+  }
+}
+
+/* ================= 事件 ================= */
+document.addEventListener("click", async e => {
+  const t = e.target;
+  if(!t.closest(".pop-menu") && !t.closest("[data-cardmenu]") && !t.closest("[data-watchmenu]") && !t.closest("[data-detail-menu]")) closeMenu();
+  if(!t.closest("#userDropdown") && !t.closest("#avatarBtn")) $("userDropdown").classList.remove("show");
+
+  let el;
+  if(t.closest("[data-retry]")){ navigate(); return; }
+  if(el = t.closest("[data-ai-refresh]")){ refreshTaste(true); return; }
+  if(el = t.closest("[data-modal-close]")){ closeModal(); return; }
+  /* 先处理具体动作，再处理「进详情」与「跳转」——避免卡片内按钮冒泡到父级 data-detail */
+  if(el = t.closest("[data-add]")){ addTrack(el.getAttribute("data-add")); return; }
+  if(el = t.closest("[data-plus]")){ plusOne(el.getAttribute("data-plus")); return; }
+  if(el = t.closest("[data-edit]")){ editEp(el.getAttribute("data-edit")); return; }
+  if(el = t.closest("[data-complete]")){ completeAnime(el.getAttribute("data-complete")); return; }
+  if(el = t.closest("[data-undo]")){ undoComplete(el.getAttribute("data-undo")); return; }
+  if(el = t.closest("[data-drop]")){ dropAnime(el.getAttribute("data-drop")); return; }
+  if(el = t.closest("[data-restore]")){ restoreAnime(el.getAttribute("data-restore")); return; }
+  if(el = t.closest("[data-del]")){ deleteRecord(el.getAttribute("data-del")); return; }
+  if(el = t.closest("[data-set]")){ const pair = el.getAttribute("data-set").split("|"); setTrack(pair[0], pair[1]); return; }
+  if(el = t.closest("[data-cardmenu]")){ showMenu(el.getAttribute("data-cardmenu"), el, "card"); return; }
+  if(el = t.closest("[data-watchmenu]")){ showMenu(el.getAttribute("data-watchmenu"), el, "watch"); return; }
+  if(el = t.closest("[data-detail-menu]")){ showMenu(el.getAttribute("data-detail-menu"), el, "watch"); return; }
+  if(el = t.closest("[data-go]")){ go(el.getAttribute("data-go")); return; }
+  if(el = t.closest("[data-detail]")){ go("/anime/" + el.getAttribute("data-detail")); return; }
+  if(el = t.closest("[data-seg]")){ modifyQuery({status: el.getAttribute("data-seg"), page: ""}, "/me/watching"); return; }
+  if(el = t.closest("[data-ntab]")){ modifyQuery({tab: el.getAttribute("data-ntab"), page:""}, "/me/notifications"); return; }
+  if(el = t.closest("[data-page]")){ modifyQuery({page: el.getAttribute("data-page")}); return; }
+  if(el = t.closest("[data-f-tag]")){ go("/anime/all?tag=" + encodeURIComponent(el.getAttribute("data-f-tag"))); return; }
+  if(el = t.closest("[data-reset]")){ go("/anime/all", true); return; }
+  if(el = t.closest("[data-clear]")){ modifyQuery({q: ""}); return; }
+  if(el = t.closest("[data-read]")){
+    const n = NOTIFS.find(x=>x.id === +el.getAttribute("data-read"));
+    if(!n) return;
+    try {
+      if(!n.isRead) await API.read(n.id);
+      n.isRead = true;
+      go("/anime/" + n.animeId);
+    } catch(e) {
+      toast(e.message || "标记已读失败", "error");
+    }
+    return;
+  }
+  if(el = t.closest("[data-readall]")){
+    confirmModal("全部已读", "将把当前所有未读提醒标记为已读，该操作不可撤销。", "全部已读", async ()=>{
+      try {
+        await API.readAll();
+        NOTIFS.forEach(n=> n.isRead = true);
+        App.unread = 0;
+        toast("已全部标记为已读", "success");
+        await navigate();
+      } catch(e) {
+        toast(e.message || "标记已读失败", "error");
+      }
+    });
+    return;
+  }
+  if(el = t.closest("[data-setting]")){
+    if(el.disabled) return;
+    el.disabled = true;
+    const enabled = !App.noticeOn;
+    try {
+      const saved = await API.patchSettings({notify_enabled:enabled});
+      App.noticeOn = saved?.notify_enabled ?? enabled;
+      toast(App.noticeOn ? "更新提醒已开启" : "更新提醒已关闭，已有未读提醒仍保留", "success");
+      if(parseHash().path === "/me/settings") render();
+    } catch(e) {
+      toast(e.message || "保存提醒设置失败", "error");
+    } finally {
+      el.disabled = false;
+    }
+    return;
+  }
+  if(el = t.closest("[data-expand]")){ App.showAllQuarters = !App.showAllQuarters; render(); return; }
+  if(el = t.closest("[data-go-auth]")){ go("/login?redirect=" + encodeURIComponent(curFull())); return; }
+
+  if(t.closest("#loginSubmit")){ handleLogin(); return; }
+  if(t.closest("#regSubmit")){ handleRegister(); return; }
+  if(t.closest("#searchToggle")){
+    var ns=$("navSearch");
+    ns.classList.toggle("open");
+    if(ns.classList.contains("open")){ $("navSearchInput").focus(); }
+    else { $("navSearchInput").value=""; }
+    return;
+  }
+  if(t.closest("#bellBtn")){ go("/me/notifications"); return; }
+  if(t.closest("#avatarBtn")){ $("userDropdown").classList.toggle("show"); return; }
+  if(t.closest("#menuBtn")){ $("userDropdown").classList.toggle("show"); return; }
+  if(t.closest("#logoutItem") || t.closest("#logoutEntry")){
+    try { await API.logout(); }
+    catch(e) { toast(e.message || "退出登录失败", "error"); return; }
+    App.unread = 0;
+    App.loggedIn = false; $("userDropdown").classList.remove("show");
+    toast("已退出登录", "info"); go("/", true); return;
+  }
+  if(t.closest("#pwSubmit")){
+    clearErrs(["pwOldErr","pwNewErr","pwNew2Err"]);
+    const o = $("pwOld").value, n1 = $("pwNew").value, n2 = $("pwNew2").value;
+    if(!o){ err("pwOldErr","请输入当前密码"); return; }
+    if(n1.length < 6 || n1.length > 20){ err("pwNewErr","密码需为 6–20 位字符"); return; }
+    if(n1 === o){ err("pwNewErr","新密码不能与当前密码相同"); return; }
+    if(n1 !== n2){ err("pwNew2Err","密码不一致，请重新输入"); return; }
+    const btn = $("pwSubmit"); btn.disabled = true;
+    try{
+      await API.changePassword({current_password:o, new_password:n1, new_password_confirm:n2});
+      $("pwOld").value = $("pwNew").value = $("pwNew2").value = "";
+      toast("密码已修改，其他设备需重新登录", "success");
+    }catch(e){
+      if(e.code === 1106) err("pwOldErr","当前密码不正确");
+      else if(e.code === 1107) err("pwNewErr","新密码不能与当前密码相同");
+      else if(e.code === 1001) err("pwNewErr", e.message || "密码格式不正确");
+      else if(e.code === 1105 || e.code === 1100){ toast("登录状态已失效，请重新登录", "error"); go("/login"); }
+      else err("pwNewErr", e.message || "修改失败，请稍后重试");
+    }finally{ btn.disabled = false; }
+    return;
+  }
+  if(t.closest("#mailSubmit")){
+    clearErrs(["mailErr","mailPwErr"]);
+    const m = $("mailNew").value.trim(), p = $("mailPw").value;
+    if(!p){ err("mailPwErr","请输入当前密码"); return; }
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m)){ err("mailErr","邮箱格式不正确，请检查后重新输入"); return; }
+    if(m.toLowerCase() === String(App.user.mail||"").toLowerCase()){ toast("邮箱未变更", "info"); return; }
+    const btn = $("mailSubmit"); btn.disabled = true;
+    try{
+      const res = await API.changeEmail({current_password:p, email:m});
+      App.user.mail = (res && res.email) || m;
+      toast("邮箱已更新", "success"); go("/me/security", true);
+    }catch(e){
+      if(e.code === 1106) err("mailPwErr","当前密码不正确");
+      else if(e.code === 1103) err("mailErr","邮箱已被注册");
+      else if(e.code === 1001) err("mailErr", e.message || "邮箱格式不正确");
+      else if(e.code === 1105 || e.code === 1100){ toast("登录状态已失效，请重新登录", "error"); go("/login"); }
+      else err("mailErr", e.message || "保存失败，请稍后重试");
+    }finally{ btn.disabled = false; }
+    return;
+  }
+});
+$("modalMask").addEventListener("click", e => { if(e.target === $("modalMask")) closeModal(); });
+document.addEventListener("keydown", e => { if(e.key === "Escape"){ closeModal(); closeMenu(); } });
+
+let searchTimer;
+document.addEventListener("input", e => {
+  const input = e.target;
+  const path = {watchSearch:"/me/watching", libSearch:"/anime/all"}[input.id];
+  if(!path || e.isComposing) return;
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(()=>{
+    if(input.isConnected && parseHash().path === path){
+      modifyQuery({q:input.value.trim(), page:""}, path);
+    }
+  }, 250);
+});
+document.addEventListener("compositionend", e => e.target.dispatchEvent(new Event("input",{bubbles:true})));
+document.addEventListener("error", e => {
+  const img = e.target;
+  if(img instanceof HTMLImageElement && !img.dataset.fallback){
+    img.dataset.fallback = "1";
+    img.src = "assets/cover-01.jpg";
+  }
+}, true);
+document.addEventListener("change", e => {
+  const t = e.target;
+  if(t.id === "watchSort"){ modifyQuery({sort: t.value, page: ""}, "/me/watching"); return; }
+  if(t.id === "libSort"){ modifyQuery({sort: t.value, page: ""}, "/anime/all"); return; }
+  if(t.id === "seasonSel"){ modifyQuery({season: t.value, page: ""}, "/anime/season"); return; }
+  if(t.id === "compYear"){ modifyQuery({year: t.value, page:""}, "/me/completed"); return; }
+  if(t.hasAttribute("data-f-year")){ modifyQuery({year: t.checked ? t.getAttribute("data-f-year") : ""}, "/anime/all"); return; }
+  if(t.hasAttribute("data-f-status")){ modifyQuery({status: t.checked ? t.getAttribute("data-f-status") : ""}, "/anime/all"); return; }
+  if(t.hasAttribute("data-f-type")){
+    const {q} = parseHash();
+    const set = new Set((q.get("type")||"").split(",").filter(Boolean));
+    const v = t.getAttribute("data-f-type");
+    /* 「漫画改」与「漫改」是同义写法，勾选/取消都要一起处理 */
+    (TAG_ALIAS_GROUP[v] || [v]).forEach(x => t.checked ? set.add(x) : set.delete(x));
+    modifyQuery({type: [...set].join(",")}, "/anime/all"); return;
+  }
+});
+document.addEventListener("keydown", e => {
+  if(e.key === "Enter" && e.target.id === "navSearchInput"){
+    const v = e.target.value.trim();
+    $("navSearch").classList.remove("open");
+    e.target.value = "";
+    go("/anime/all" + (v ? "?q=" + encodeURIComponent(v) : ""), true);
+  }
+});
+window.addEventListener("hashchange", navigate);
+
+/* 初始化：探测后端 → 拉取用户数据 → 渲染 */
+boot();
+
+</script>
+</body>
+</html>

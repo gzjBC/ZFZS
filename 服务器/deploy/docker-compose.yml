@@ -1,0 +1,29 @@
+services:
+  app:
+    build:
+      context: ../..
+      dockerfile: 服务器/deploy/Dockerfile
+    image: zfjb-app:latest
+    container_name: zfjb-app
+    restart: always
+    env_file:
+      - .env.prod
+    volumes:
+      - ./data:/data
+      - ./backups:/backups
+    expose:
+      - "8000"
+
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: zfjb-nginx
+    restart: always
+    depends_on:
+      - app
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro
+      - ./nginx/certs:/etc/nginx/certs:ro
+      - /etc/letsencrypt:/etc/letsencrypt:ro
