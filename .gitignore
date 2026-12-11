@@ -74,3 +74,8 @@ tmp/
 # ===== 番剧封面 / 缩略图（1.9 万张约 760MB，运行期由 download_covers.py 本地生成，不入库） =====
 backend/static/covers/
 backend/static/thumbs/
+
+# ===== SQLite 旁路文件（-wal 里是真实数据，绝不能入库） =====
+*.db-wal
+*.db-shm
+*.db-journal
