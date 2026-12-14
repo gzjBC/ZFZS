@@ -1,0 +1,38 @@
+# 构建上下文排除项（构建上下文是项目根目录）
+# 封面 / 缩略图走宿主目录挂载，不进镜像
+backend/static/covers/
+backend/static/thumbs/
+
+# 依赖与缓存
+**/.venv/
+**/uv.lock.cache
+**/__pycache__/
+**/*.py[cod]
+**/.pytest_cache/
+**/.ruff_cache/
+**/.mypy_cache/
+**/.cache/
+
+# 数据库与备份
+**/*.db
+**/*.db-wal
+**/*.db-shm
+**/backups/
+
+# 版本库与文档资料（镜像里不需要）
+.git/
+.gitignore
+.agents/
+.tmp/
+test/
+开发文档/
+需求文档/
+原型图/
+服务器/tools/
+服务器/*.md
+
+# 编辑器 / 系统
+**/.idea/
+**/.vscode/
+**/.DS_Store
+**/Thumbs.db

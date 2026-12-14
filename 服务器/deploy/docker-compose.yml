@@ -11,6 +11,9 @@ services:
     volumes:
       - ./data:/data
       - ./backups:/backups
+      # 封面 / 缩略图（约 1.1GB、3.7 万个小文件）走宿主目录，不烤进镜像：
+      # 换封面只拷贝宿主目录，不必重建镜像
+      - ./static-covers:/opt/app/backend/static/covers:ro
     expose:
       - "8000"
 
