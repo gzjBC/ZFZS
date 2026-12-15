@@ -1,114 +1,134 @@
 <html style="margin:0;padding:0;">
-<title>在线看番可用站点与解析链</title>
-<div style="width:100%;box-sizing:border-box;padding:20px;background:#f7f8fa;font-family:-apple-system,'Segoe UI','Microsoft YaHei',sans-serif;color:#1f2937;">
-  <div style="max-width:1080px;margin:0 auto;">
-    <h2 style="margin:0 0 6px;font-size:20px;color:#0f172a;">12 条规则实测：7 条能搜、3 条能直接播</h2>
-    <p style="margin:0 0 18px;font-size:13px;color:#6b7280;">2026-12-15 真实联网实测，统一关键词「葬送的芙莉莲」；「能播」= 首集解析出地址且代理返回可播放数据。</p>
+<title>追番助手 · 在线看番站点能力矩阵</title>
+<div style="width:100%;box-sizing:border-box;padding:20px;background:#f7f9fb;font-family:-apple-system,'Segoe UI','Microsoft YaHei',sans-serif;color:#1f2933;">
+  <div style="max-width:1000px;margin:0 auto;">
+    <h2 style="margin:0 0 6px;font-size:20px;color:#0f172a;">13 条规则实测：3 条能播，10 条只能搜</h2>
+    <p style="margin:0 0 18px;font-size:13px;color:#5c6b7a;line-height:1.7;">判定口径：能在站内走完「搜索 → 分集 → 播放页 → 解析 → 媒体地址」并真实起播才算可播。前两步 13 条全部走通，差异都发生在第 3–5 步。</p>
 
-    <div style="background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:16px;margin-bottom:18px;">
-      <div style="font-size:14px;font-weight:600;margin-bottom:12px;color:#0f766e;">解析链：这一步多了两个地址来源</div>
-      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:stretch;">
-        <div style="flex:1 1 130px;min-width:130px;background:#f0fdfa;border:1px solid #99f6e4;border-radius:8px;padding:10px;">
-          <div style="font-size:13px;font-weight:600;color:#115e59;">① 分集页</div>
-          <div style="font-size:12px;color:#4b5563;margin-top:4px;line-height:1.5;">按规则取到这一集的页面</div>
-        </div>
-        <div style="flex:1 1 200px;min-width:180px;background:#fff;border:1px dashed #5eead4;border-radius:8px;padding:10px;">
-          <div style="font-size:13px;font-weight:600;color:#0f766e;">② 候选地址（4 路并行）</div>
-          <div style="font-size:12px;color:#374151;margin-top:6px;line-height:1.7;">
-            · 规则 <code>videoURLs</code> / 整页正则<br>
-            · <strong>苹果 CMS</strong>：解 <code>player_aaaa</code>，或调站点解析接口<br>
-            · <strong>包裹地址</strong>：播放器页查询串里的 <code>.mp4/.m3u8</code><br>
-            · iframe 嵌入式播放器
-          </div>
-        </div>
-        <div style="flex:1 1 120px;min-width:120px;background:#f0fdfa;border:1px solid #99f6e4;border-radius:8px;padding:10px;">
-          <div style="font-size:13px;font-weight:600;color:#115e59;">③ probe</div>
-          <div style="font-size:12px;color:#4b5563;margin-top:4px;line-height:1.5;">清单格式 + 首片能否切出视频</div>
-        </div>
-        <div style="flex:1 1 120px;min-width:120px;background:#fff7ed;border:1px solid #fed7aa;border-radius:8px;padding:10px;">
-          <div style="font-size:13px;font-weight:600;color:#b45309;">④ 换线路兜底</div>
-          <div style="font-size:12px;color:#4b5563;margin-top:4px;line-height:1.5;">首选线路失败就试同集其它线路</div>
-        </div>
-        <div style="flex:1 1 130px;min-width:130px;background:#f0fdfa;border:1px solid #99f6e4;border-radius:8px;padding:10px;">
-          <div style="font-size:13px;font-weight:600;color:#115e59;">⑤ 签名令牌 → 代理</div>
-          <div style="font-size:12px;color:#4b5563;margin-top:4px;line-height:1.5;">清单改写、掩码分片切流、Range 透传</div>
-        </div>
+    <div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:20px;">
+      <div style="flex:1 1 150px;background:#fff;border:1px solid #e3e8ee;border-radius:10px;padding:12px 14px;">
+        <div style="font-size:24px;font-weight:600;color:#0f766e;line-height:1.2;">3</div>
+        <div style="font-size:12px;color:#5c6b7a;margin-top:2px;">可播：DM84 / cyfz / giriGiriLove</div>
+      </div>
+      <div style="flex:1 1 150px;background:#fff;border:1px solid #e3e8ee;border-radius:10px;padding:12px 14px;">
+        <div style="font-size:24px;font-weight:600;color:#b45309;line-height:1.2;">4</div>
+        <div style="font-size:12px;color:#5c6b7a;margin-top:2px;">已定位断点：mgnacg / dalvdm / moonci / zakoway</div>
+      </div>
+      <div style="flex:1 1 150px;background:#fff;border:1px solid #e3e8ee;border-radius:10px;padding:12px 14px;">
+        <div style="font-size:24px;font-weight:600;color:#334150;line-height:1.2;">6</div>
+        <div style="font-size:12px;color:#5c6b7a;margin-top:2px;">XPath 规则站点侧失效</div>
+      </div>
+      <div style="flex:1 1 150px;background:#fff;border:1px solid #e3e8ee;border-radius:10px;padding:12px 14px;">
+        <div style="font-size:24px;font-weight:600;color:#334150;line-height:1.2;">233</div>
+        <div style="font-size:12px;color:#5c6b7a;margin-top:2px;">后端测试通过</div>
       </div>
     </div>
 
-    <div style="background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:16px;">
-      <div style="font-size:14px;font-weight:600;margin-bottom:10px;color:#0f172a;">各站点当前状态</div>
-      <table style="width:100%;border-collapse:collapse;font-size:13px;">
-        <thead>
-          <tr style="text-align:left;color:#6b7280;font-size:12px;">
-            <th style="padding:8px 6px;border-bottom:1px solid #e5e7eb;">站点</th>
-            <th style="padding:8px 6px;border-bottom:1px solid #e5e7eb;">搜索</th>
-            <th style="padding:8px 6px;border-bottom:1px solid #e5e7eb;">分集</th>
-            <th style="padding:8px 6px;border-bottom:1px solid #e5e7eb;">站内播放</th>
-            <th style="padding:8px 6px;border-bottom:1px solid #e5e7eb;">卡在哪</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td style="padding:9px 6px;border-bottom:1px solid #f3f4f6;font-weight:600;">DM84</td>
-            <td style="padding:9px 6px;border-bottom:1px solid #f3f4f6;">2 条</td>
-            <td style="padding:9px 6px;border-bottom:1px solid #f3f4f6;">3 线路 × 10</td>
-            <td style="padding:9px 6px;border-bottom:1px solid #f3f4f6;"><span style="background:#ccfbf1;color:#0f766e;border-radius:4px;padding:2px 8px;font-size:12px;">可播</span></td>
-            <td style="padding:9px 6px;border-bottom:1px solid #f3f4f6;color:#6b7280;">XPath 规则 + iframe 换签</td>
-          </tr>
-          <tr>
-            <td style="padding:9px 6px;border-bottom:1px solid #f3f4f6;font-weight:600;">cyfz</td>
-            <td style="padding:9px 6px;border-bottom:1px solid #f3f4f6;">2 条</td>
-            <td style="padding:9px 6px;border-bottom:1px solid #f3f4f6;">3 线路 × 10</td>
-            <td style="padding:9px 6px;border-bottom:1px solid #f3f4f6;"><span style="background:#ccfbf1;color:#0f766e;border-radius:4px;padding:2px 8px;font-size:12px;">可播</span></td>
-            <td style="padding:9px 6px;border-bottom:1px solid #f3f4f6;color:#6b7280;">苹果 CMS 直链 m3u8，分片是 PNG 掩码流，现场切 TS</td>
-          </tr>
-          <tr>
-            <td style="padding:9px 6px;border-bottom:1px solid #f3f4f6;font-weight:600;">giriGiriLove</td>
-            <td style="padding:9px 6px;border-bottom:1px solid #f3f4f6;">2 条</td>
-            <td style="padding:9px 6px;border-bottom:1px solid #f3f4f6;">2 线路 × 10</td>
-            <td style="padding:9px 6px;border-bottom:1px solid #f3f4f6;"><span style="background:#ccfbf1;color:#0f766e;border-radius:4px;padding:2px 8px;font-size:12px;">可播</span></td>
-            <td style="padding:9px 6px;border-bottom:1px solid #f3f4f6;color:#6b7280;">真地址在播放器页查询串里（mp4 直链）</td>
-          </tr>
-          <tr>
-            <td style="padding:9px 6px;border-bottom:1px solid #f3f4f6;font-weight:600;">mgnacg</td>
-            <td style="padding:9px 6px;border-bottom:1px solid #f3f4f6;">2 条</td>
-            <td style="padding:9px 6px;border-bottom:1px solid #f3f4f6;">5 线路 × 10</td>
-            <td style="padding:9px 6px;border-bottom:1px solid #f3f4f6;"><span style="background:#fef3c7;color:#b45309;border-radius:4px;padding:2px 8px;font-size:12px;">仅能搜</span></td>
-            <td style="padding:9px 6px;border-bottom:1px solid #f3f4f6;color:#6b7280;">解析接口在 <code>:8585</code> 非标端口，被 SSRF 端口策略拦下</td>
-          </tr>
-          <tr>
-            <td style="padding:9px 6px;border-bottom:1px solid #f3f4f6;font-weight:600;">moonci</td>
-            <td style="padding:9px 6px;border-bottom:1px solid #f3f4f6;">2 条</td>
-            <td style="padding:9px 6px;border-bottom:1px solid #f3f4f6;">3 线路 × 10</td>
-            <td style="padding:9px 6px;border-bottom:1px solid #f3f4f6;"><span style="background:#fef3c7;color:#b45309;border-radius:4px;padding:2px 8px;font-size:12px;">仅能搜</span></td>
-            <td style="padding:9px 6px;border-bottom:1px solid #f3f4f6;color:#6b7280;">播放页是 Next.js 前端渲染，地址由浏览器里 JS 现取</td>
-          </tr>
-          <tr>
-            <td style="padding:9px 6px;border-bottom:1px solid #f3f4f6;font-weight:600;">zakoway</td>
-            <td style="padding:9px 6px;border-bottom:1px solid #f3f4f6;">5 条</td>
-            <td style="padding:9px 6px;border-bottom:1px solid #f3f4f6;">1 线路 × 28</td>
-            <td style="padding:9px 6px;border-bottom:1px solid #f3f4f6;"><span style="background:#fef3c7;color:#b45309;border-radius:4px;padding:2px 8px;font-size:12px;">仅能搜</span></td>
-            <td style="padding:9px 6px;border-bottom:1px solid #f3f4f6;color:#6b7280;">同样是 SPA，静态 HTML 里没有播放地址</td>
-          </tr>
-          <tr>
-            <td style="padding:9px 6px;border-bottom:1px solid #f3f4f6;font-weight:600;">dalvdm</td>
-            <td style="padding:9px 6px;border-bottom:1px solid #f3f4f6;">2 条</td>
-            <td style="padding:9px 6px;border-bottom:1px solid #f3f4f6;">4 线路 × 28</td>
-            <td style="padding:9px 6px;border-bottom:1px solid #f3f4f6;"><span style="background:#fef3c7;color:#b45309;border-radius:4px;padding:2px 8px;font-size:12px;">仅能搜</span></td>
-            <td style="padding:9px 6px;border-bottom:1px solid #f3f4f6;color:#6b7280;">4 条线路的 <code>player_aaaa.url</code> 全是空值</td>
-          </tr>
-          <tr>
-            <td style="padding:9px 6px;font-weight:600;color:#6b7280;">其余 5 条<br><span style="font-weight:400;font-size:12px;">7sefun / Fantuan / LMM / xzh / mutefun / AGE</span></td>
-            <td style="padding:9px 6px;color:#6b7280;">0 条 / 403</td>
-            <td style="padding:9px 6px;color:#6b7280;">—</td>
-            <td style="padding:9px 6px;"><span style="background:#f3f4f6;color:#6b7280;border-radius:4px;padding:2px 8px;font-size:12px;">不可用</span></td>
-            <td style="padding:9px 6px;color:#6b7280;">选择器过期或源站已拦爬</td>
-          </tr>
-        </tbody>
-      </table>
-      <p style="margin:12px 0 0;font-size:12px;color:#9ca3af;">兜底实测：dalvdm 首集解析时确实依次试完 4 条线路才报「已自动尝试 4 条线路」；单测里线路一挂、线路二接上，线路会自动切并落库。</p>
+    <div style="background:#fff;border:1px solid #e3e8ee;border-radius:10px;padding:14px 16px;margin-bottom:18px;">
+      <div style="font-size:13px;font-weight:600;color:#334150;margin-bottom:10px;">统一的五步解析链</div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:13px;">
+        <span style="background:#e8f5f2;border:1px solid #b7e0d8;color:#0f766e;border-radius:8px;padding:6px 10px;">1 搜索</span>
+        <span style="color:#9aa8b6;">→</span>
+        <span style="background:#e8f5f2;border:1px solid #b7e0d8;color:#0f766e;border-radius:8px;padding:6px 10px;">2 分集</span>
+        <span style="color:#9aa8b6;">→</span>
+        <span style="background:#fff;border:1px solid #d9e2ec;border-radius:8px;padding:6px 10px;">3 播放页</span>
+        <span style="color:#9aa8b6;">→</span>
+        <span style="background:#fff;border:1px solid #d9e2ec;border-radius:8px;padding:6px 10px;">4 解析接口</span>
+        <span style="color:#9aa8b6;">→</span>
+        <span style="background:#fff;border:1px solid #d9e2ec;border-radius:8px;padding:6px 10px;">5 媒体地址</span>
+      </div>
     </div>
+
+    <div style="font-size:13px;font-weight:600;color:#334150;margin:0 0 10px;">4 个被卡站点的断点位置</div>
+
+    <div style="background:#fff;border:1px solid #e3e8ee;border-radius:10px;padding:12px 14px;margin-bottom:10px;">
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px;">
+        <span style="font-weight:600;font-size:14px;">mgnacg</span>
+        <span style="font-size:11px;background:#eef2f6;color:#5c6b7a;border-radius:20px;padding:2px 8px;">API 型 v1.2</span>
+        <span style="font-size:11px;background:#fdf1e3;color:#b45309;border-radius:20px;padding:2px 8px;">断在第 3 步</span>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;font-size:11px;">
+        <span style="background:#e8f5f2;border:1px solid #b7e0d8;color:#0f766e;border-radius:6px;padding:3px 8px;">搜索</span>
+        <span style="background:#e8f5f2;border:1px solid #b7e0d8;color:#0f766e;border-radius:6px;padding:3px 8px;">分集</span>
+        <span style="background:#fdeee0;border:1px solid #f0c99b;color:#b45309;border-radius:6px;padding:3px 8px;">播放页 ✕</span>
+        <span style="background:#f4f6f8;border:1px solid #e3e8ee;color:#9aa8b6;border-radius:6px;padding:3px 8px;">解析</span>
+        <span style="background:#f4f6f8;border:1px solid #e3e8ee;color:#9aa8b6;border-radius:6px;padding:3px 8px;">媒体</span>
+      </div>
+      <div style="font-size:13px;color:#44515f;line-height:1.75;">播放页 <code>/bangumi/1545-2-1/</code> 对服务端反复断连（WinError 10053 / 10054），换 UA、Referer、浏览器头全无效——站点 WAF 只放行真实浏览器；其解析接口又走 <code>:8585</code>，被端口白名单（仅 80/443）拦下。服务端复刻无解。</div>
+    </div>
+
+    <div style="background:#fff;border:1px solid #e3e8ee;border-radius:10px;padding:12px 14px;margin-bottom:10px;">
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px;">
+        <span style="font-weight:600;font-size:14px;">dalvdm</span>
+        <span style="font-size:11px;background:#eef2f6;color:#5c6b7a;border-radius:20px;padding:2px 8px;">API 型 v1.2</span>
+        <span style="font-size:11px;background:#fdf1e3;color:#b45309;border-radius:20px;padding:2px 8px;">断在第 4→5 步</span>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;font-size:11px;">
+        <span style="background:#e8f5f2;border:1px solid #b7e0d8;color:#0f766e;border-radius:6px;padding:3px 8px;">搜索</span>
+        <span style="background:#e8f5f2;border:1px solid #b7e0d8;color:#0f766e;border-radius:6px;padding:3px 8px;">分集</span>
+        <span style="background:#e8f5f2;border:1px solid #b7e0d8;color:#0f766e;border-radius:6px;padding:3px 8px;">播放页</span>
+        <span style="background:#fdeee0;border:1px solid #f0c99b;color:#b45309;border-radius:6px;padding:3px 8px;">解析接口 ✕</span>
+        <span style="background:#f4f6f8;border:1px solid #e3e8ee;color:#9aa8b6;border-radius:6px;padding:3px 8px;">媒体</span>
+      </div>
+      <div style="font-size:13px;color:#44515f;line-height:1.75;">加密链路已逆完整：<code>player_aaaa.encrypt=1</code> → <code>dm.sbdl.cc/?url=</code> 取 <code>config{url,time,key}</code> → POST <code>api.php</code> → AES-128-CBC/Pkcs7（IV 固定 <code>hZ3kM7fD8qR1wEaV</code>，key 从 jsjiami v7 混淆表取出 <code>p9sBvL2gJkR5tWcX</code>）。接口三次实测均 <code>code:200 ok</code>，但解出的是上游资源 ID 回显（<code>aq8524__v61…</code> / <code>DL-AC00B9…</code>），不是 http 地址——该站 TX / sb 两源在服务端侧已解析不出真地址。</div>
+    </div>
+
+    <div style="background:#fff;border:1px solid #e3e8ee;border-radius:10px;padding:12px 14px;margin-bottom:10px;">
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px;">
+        <span style="font-weight:600;font-size:14px;">moonci</span>
+        <span style="font-size:11px;background:#eef2f6;color:#5c6b7a;border-radius:20px;padding:2px 8px;">API 型 v1.1</span>
+        <span style="font-size:11px;background:#fdf1e3;color:#b45309;border-radius:20px;padding:2px 8px;">断在第 4 步</span>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;font-size:11px;">
+        <span style="background:#e8f5f2;border:1px solid #b7e0d8;color:#0f766e;border-radius:6px;padding:3px 8px;">搜索</span>
+        <span style="background:#e8f5f2;border:1px solid #b7e0d8;color:#0f766e;border-radius:6px;padding:3px 8px;">分集</span>
+        <span style="background:#e8f5f2;border:1px solid #b7e0d8;color:#0f766e;border-radius:6px;padding:3px 8px;">播放页</span>
+        <span style="background:#fdeee0;border:1px solid #f0c99b;color:#b45309;border-radius:6px;padding:3px 8px;">解析接口 ✕</span>
+        <span style="background:#f4f6f8;border:1px solid #e3e8ee;color:#9aa8b6;border-radius:6px;padding:3px 8px;">媒体</span>
+      </div>
+      <div style="font-size:13px;color:#44515f;line-height:1.75;">一级播放页只有加密跳转，解出二级页 <code>next.xifanacg.com</code>；该页是 Next.js app-router（无 <code>__NEXT_DATA__</code>、无 m3u8），58 个 chunk 里只找到 supabase storage 与 <code>/api/broadcast</code>，取流接口尚未定位。</div>
+    </div>
+
+    <div style="background:#fff;border:1px solid #e3e8ee;border-radius:10px;padding:12px 14px;margin-bottom:18px;">
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px;">
+        <span style="font-weight:600;font-size:14px;">zakoway</span>
+        <span style="font-size:11px;background:#eef2f6;color:#5c6b7a;border-radius:20px;padding:2px 8px;">API 型 v1.2</span>
+        <span style="font-size:11px;background:#fdf1e3;color:#b45309;border-radius:20px;padding:2px 8px;">断在第 4 步</span>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;font-size:11px;">
+        <span style="background:#e8f5f2;border:1px solid #b7e0d8;color:#0f766e;border-radius:6px;padding:3px 8px;">搜索</span>
+        <span style="background:#e8f5f2;border:1px solid #b7e0d8;color:#0f766e;border-radius:6px;padding:3px 8px;">分集</span>
+        <span style="background:#e8f5f2;border:1px solid #b7e0d8;color:#0f766e;border-radius:6px;padding:3px 8px;">播放页</span>
+        <span style="background:#fdeee0;border:1px solid #f0c99b;color:#b45309;border-radius:6px;padding:3px 8px;">解析接口 ✕</span>
+        <span style="background:#f4f6f8;border:1px solid #e3e8ee;color:#9aa8b6;border-radius:6px;padding:3px 8px;">媒体</span>
+      </div>
+      <div style="font-size:13px;color:#44515f;line-height:1.75;">播放页是无 SSR 数据的 SPA，单 bundle（793 KB）内是一张多源聚合表（girigiri / tvtfun / sorani / neosek）加多个苹果 CMS 接口模板，需整体逆向其 episode 生成逻辑才能取流，四条里成本最高。</div>
+    </div>
+
+    <div style="font-size:13px;font-weight:600;color:#334150;margin:0 0 10px;">可播 3 条走通的通路</div>
+    <div style="background:#fff;border:1px solid #e3e8ee;border-radius:10px;overflow:hidden;margin-bottom:16px;">
+      <div style="display:flex;flex-wrap:wrap;background:#f9fbfc;font-size:12px;color:#334150;padding:9px 12px;border-bottom:1px solid #eef2f6;">
+        <div style="flex:1 1 110px;font-weight:600;">站点</div>
+        <div style="flex:1 1 100px;font-weight:600;">规则版本</div>
+        <div style="flex:2 1 320px;font-weight:600;">通路</div>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;font-size:13px;padding:10px 12px;border-bottom:1px solid #eef2f6;color:#44515f;line-height:1.7;">
+        <div style="flex:1 1 110px;font-weight:600;color:#1f2933;">DM84</div>
+        <div style="flex:1 1 100px;">XPath v1.7</div>
+        <div style="flex:2 1 320px;">iframe → hhplayer <code>/api/parse</code> 换签名地址；线路 2 是图片掩码分片，由 <code>carve_ts()</code> 按 188 字节 TS 包切出真流</div>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;font-size:13px;padding:10px 12px;border-bottom:1px solid #eef2f6;color:#44515f;line-height:1.7;">
+        <div style="flex:1 1 110px;font-weight:600;color:#1f2933;">cyfz</div>
+        <div style="flex:1 1 100px;">API 型 v1.1</div>
+        <div style="flex:2 1 320px;">苹果 CMS <code>player_aaaa</code> → 站点解析接口 → 嗅探 m3u8；cyfunB / 1080zyk / cyfunC 三线路</div>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;font-size:13px;padding:10px 12px;color:#44515f;line-height:1.7;">
+        <div style="flex:1 1 110px;font-weight:600;color:#1f2933;">giriGiriLove</div>
+        <div style="flex:1 1 100px;">API 型 v2.7</div>
+        <div style="flex:2 1 320px;">chs / cht 双线路，接口直给 m3u8，无需二次解析</div>
+      </div>
+    </div>
+
+    <p style="font-size:12px;color:#5c6b7a;line-height:1.8;margin:0;">余下 6 条 XPath 规则（7sefun / AGE / Fantuan / LMM / mutefun / xzh）能搜到结果，但播放页选择器在站点改版后失效：AGE 站点不可用、mutefun 与 xzh 源站 403、Fantuan / 7sefun / LMM 解析出 0 条。这 6 条属于「改选择器即可修」，性质与上面 4 条（需逆 SPA 或反 WAF）不同。</p>
   </div>
 </div>
-</html>
