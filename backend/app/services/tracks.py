@@ -25,7 +25,8 @@ LIST_STATUSES = {"all", "wanted", "watching", "dropped"}
 
 # 合法状态迁移（同态重复调用按幂等处理，不在此表内也会放行）
 LEGAL_TRANSITIONS: dict[str, set[str]] = {
-    "wanted": {"watching", "dropped"},
+    # wanted → completed：剧场版/短篇常被"先加追番、再看"地补记，允许一步到位
+    "wanted": {"watching", "completed", "dropped"},
     "watching": {"wanted", "completed", "dropped"},
     "completed": {"watching"},
     "dropped": {"wanted", "watching"},
@@ -371,6 +372,9 @@ def update(db: Session, user: User, track_id: int, payload: TrackPatchIn) -> dic
     elif new_status == "completed":
         finished = finished or now
         finished_q = finished_q or quarter_of_date(now)
+        # 直接从「想看」跳到「看完」时也要补开始观看时间（已有≥1集即视为看过）
+        if new_eps >= 1:
+            started = started or now
         dropped = None
     elif new_status == "dropped":
         dropped = dropped or now

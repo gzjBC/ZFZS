@@ -122,13 +122,16 @@ def test_anime_list_filters_and_tag_intersection(db):
 def test_anime_filters_counts_tags_sorted(db):
     a = make_anime(db, title="甲", title_norm="甲")
     b = make_anime(db, title="乙", title_norm="乙")
-    tag(db, a, "热门")
-    tag(db, b, "热门")
-    tag(db, a, "冷门")
+    c = make_anime(db, title="丙", title_norm="丙")
+    for anime in (a, b):
+        tag(db, anime, "冒险")
+        tag(db, anime, "热门")
+    for anime in (a, b, c):
+        tag(db, anime, "奇幻")
+    tag(db, a, "日常")
     data = catalog.filters(db)
-    assert data["tags"][0]["name"] == "热门"
-    assert data["tags"][0]["count"] == 2
-    assert {"value": "airing", "label": "放送中", "count": 2} in data["statuses"]
+    assert [(item["name"], item["count"]) for item in data["tags"]] == [("奇幻", 3), ("冒险", 2)]
+    assert {"value": "airing", "label": "放送中", "count": 3} in data["statuses"]
     assert data["years"][0]["value"] == 2026
 
 

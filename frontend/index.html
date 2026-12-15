@@ -80,6 +80,8 @@ a{color:inherit;text-decoration:none}
 .icon-btn .dot{position:absolute;top:6px;right:5px;min-width:16px;height:16px;padding:0 4px;border-radius:9px;background:var(--pink);color:#fff;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center}
 .nav-search{display:flex;align-items:center;justify-content:center;background:var(--surface-2);border:1px solid var(--border-soft);border-radius:var(--r-sm);height:38px;width:38px;overflow:hidden;flex-shrink:0;transition:width .25s,border-color .2s}
 .nav-search.open{width:230px;justify-content:flex-start;border-color:var(--primary)}
+/* 容器高 38 带 1px 边框，内部按钮若也按 38 会溢出被 overflow:hidden 裁掉，图标只剩上半截 */
+.nav-search .icon-btn{width:36px;height:36px;border-radius:calc(var(--r-sm) - 2px)}
 .nav-search input{background:none;border:none;outline:none;color:var(--text);font-size:13.5px;width:0;padding:0;opacity:0;transition:width .25s,padding .25s,opacity .18s}
 .nav-search.open input{width:160px;padding:0 8px;opacity:1}
 .avatar-btn{display:flex;align-items:center;gap:9px;height:38px;padding:0 8px 0 4px;border-radius:var(--r-sm);transition:background .18s;cursor:pointer}
@@ -225,6 +227,8 @@ a{color:inherit;text-decoration:none}
 .select{height:40px;background:var(--surface);border:1px solid var(--border);border-radius:var(--r-sm);padding:0 32px 0 14px;color:var(--text-2);font-size:13.5px;outline:none;cursor:pointer;appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23a9b1c7' stroke-width='2.5'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center}
 .track-card .quick{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
 .track-card .quick .btn-sm{flex:1;padding:0 6px}
+/* 六列布局下卡片窄，操作按钮排成 2×2，避免「更多」独占一整行 */
+.grid-6 .track-card .quick .btn-sm{flex:1 1 calc(50% - 3px)}
 .next-info{font-size:11.5px;color:var(--text-3);display:flex;align-items:center;gap:5px}
 .next-info b{color:var(--pink);font-weight:600}
 
@@ -476,6 +480,7 @@ a{color:inherit;text-decoration:none}
 .net-badge.mock{color:var(--amber);border-color:rgba(251,191,36,.3);background:rgba(251,191,36,.07)}
 </style>
 <link rel="stylesheet" href="assets/media.css">
+<link rel="stylesheet" href="assets/online.css">
 </head>
 <body>
 
@@ -490,7 +495,7 @@ a{color:inherit;text-decoration:none}
 <nav class="nav" id="mainNav">
   <div class="nav-inner">
     <a class="logo" data-go="/">
-      <span class="logo-mark"><svg class="svg-icon" style="width:18px;height:18px;fill:#fff;stroke:none"><path d="M11 9l7 3-7 3z"/></svg></span>
+      <span class="logo-mark"><svg class="svg-icon" viewBox="0 0 24 24" style="width:18px;height:18px;fill:#fff;stroke:none"><path d="M11 9l7 3-7 3z"/></svg></span>
       追番助手
     </a>
     <div class="nav-links">
@@ -498,25 +503,26 @@ a{color:inherit;text-decoration:none}
       <a class="nav-link" data-go="/anime/season">新番</a>
       <a class="nav-link" data-go="/anime/all">全部番剧</a>
       <a class="nav-link" data-go="/ai">AI 推荐</a>
+      <a class="nav-link" data-go="/me/watching">我的追番</a>
     </div>
     <div class="nav-right">
       <button class="icon-btn menu-btn" id="menuBtn" type="button" title="菜单">
-        <svg class="svg-icon"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+        <svg class="svg-icon" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
       </button>
       <div class="nav-search" id="navSearch">
         <button class="icon-btn" id="searchToggle" type="button" style="flex-shrink:0">
-          <svg class="svg-icon"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+          <svg class="svg-icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
         </button>
-        <input id="navSearchInput" placeholder="搜索番剧，回车跳转" type="text">
+        <input id="navSearchInput" placeholder="番名或拼音，回车跳转" type="text">
       </div>
       <button class="icon-btn" id="bellBtn" type="button" title="提醒">
-        <svg class="svg-icon"><path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 01-3.4 0"/></svg>
+        <svg class="svg-icon" viewBox="0 0 24 24"><path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 01-3.4 0"/></svg>
         <span class="dot" id="bellDot" style="display:none">0</span>
       </button>
       <div class="rel" id="userMenuWrap">
         <button class="avatar-btn" id="avatarBtn" type="button">
           <span class="avatar" id="navAvatar">樱</span>
-          <svg class="svg-icon" style="width:14px;height:14px;color:var(--text-3)"><path d="M6 9l6 6 6-6"/></svg>
+          <svg class="svg-icon" viewBox="0 0 24 24" style="width:14px;height:14px;color:var(--text-3)"><path d="M6 9l6 6 6-6"/></svg>
         </button>
         <div class="dropdown" id="userDropdown">
           <div class="dd-user"><b id="ddName">sakura_lover</b><span id="ddMail">sakura@example.com</span></div>
@@ -528,6 +534,7 @@ a{color:inherit;text-decoration:none}
           <div class="dd-item" data-go="/me/settings">设置</div>
           <div class="dd-item" data-go="/me/security">账号安全</div>
           <div class="dd-item" data-go="/me/stats">个人统计</div>
+          <div class="dd-item" data-go="/settings/online">看番规则</div>
           <div class="dd-sep"></div>
           <div class="dd-item" id="logoutItem">退出登录</div>
         </div>
@@ -548,6 +555,7 @@ a{color:inherit;text-decoration:none}
 
 <script>
 let disposeMedia = null;
+let disposeOnline = null;
 /* ================= 数据模型 =================
    字段口径与 REQ-ANI-01 §5 对齐：
    ep=已更新集数(番剧属性) / total=总集数(未知为 null) / watched=本人观看集数
@@ -884,7 +892,7 @@ function homeTrackView(dto){
     status:dto.status, broadcast_weekday:dto.broadcast_weekday
   });
   applyTrack(anime, {
-    id:dto.user_anime_id, status:"watching", watched_episodes:dto.watched_episodes,
+    id:dto.user_anime_id, status:dto.track_status || "watching", watched_episodes:dto.watched_episodes,
     version:dto.version, updated_at:dto.episode_updated_at
   });
   anime.nextEpisode = dto.next_episode;
@@ -1009,6 +1017,7 @@ async function navigate(){
     if(data.settings) App.noticeOn = data.settings.notify_enabled;
     const focusedSearch = document.activeElement;
     const search = focusedSearch === previous && ["watchSearch","libSearch"].includes(previous?.id)
+      && previous.value.trim() === (q.get("q") || "")
       ? {id:previous.id, value:previous.value, start:previous.selectionStart, end:previous.selectionEnd} : null;
     render();
     if(search && $(search.id)){
@@ -1175,7 +1184,7 @@ function coverCard(a){
 }
 function footerHtml(){
   return `<footer class="footer"><div class="wrap"><div class="footer-grid">
-    <div><a class="logo" data-go="/" style="margin-bottom:12px"><span class="logo-mark"><svg class="svg-icon" style="width:18px;height:18px;fill:#fff;stroke:none"><path d="M11 9l7 3-7 3z"/></svg></span>追番助手</a>
+    <div><a class="logo" data-go="/" style="margin-bottom:12px"><span class="logo-mark"><svg class="svg-icon" viewBox="0 0 24 24" style="width:18px;height:18px;fill:#fff;stroke:none"><path d="M11 9l7 3-7 3z"/></svg></span>追番助手</a>
       <p>深色而安静的二次元追番空间，<br>管理你热爱的每一部作品。</p></div>
     <div><h5>浏览</h5><a data-go="/">首页</a><br><a data-go="/anime/season">新番</a><br><a data-go="/anime/all">全部番剧</a><br><a data-go="/ai">AI 推荐</a></div>
     <div><h5>我的</h5><a data-go="/me/watching">我的追番</a><br><a data-go="/me/completed">已看完</a><br><a data-go="/calendar">本周日历</a><br><a data-go="/me/settings">设置</a></div>
@@ -1219,7 +1228,7 @@ function authPage(mode, q){
   return `<section class="auth-view">
     <div class="login-bg"></div><div class="login-mask"></div>
     <div class="login-top"><a class="logo" data-go="/"><span class="logo-mark">
-      <svg class="svg-icon" style="width:18px;height:18px;fill:#fff;stroke:none"><path d="M11 9l7 3-7 3z"/></svg></span>追番助手</a></div>
+      <svg class="svg-icon" viewBox="0 0 24 24" style="width:18px;height:18px;fill:#fff;stroke:none"><path d="M11 9l7 3-7 3z"/></svg></span>追番助手</a></div>
     <div class="login-hero"><h1>把每一次追番，<br>都交给<em>追番助手</em></h1>
       <p>新番更新提醒、观看进度管理、番剧库检索——在一个深色而安静的二次元空间里，专注你热爱的每一部作品。</p></div>
     <div class="login-box"><div class="auth-card">
@@ -1326,17 +1335,23 @@ function renderHome(){
     h += `<div class="login-prompt"><h4>登录后继续上次的追番</h4><p>登录即可同步观看进度与更新提醒</p>
       <button class="btn btn-primary" data-go="/login" type="button">前往登录</button></div>`;
   } else if(!watching.length){
-    h += `<div class="login-prompt"><h4>还没有在追的番，去新番页看看</h4>
-      <p>挑一部当季新番加入追番，进度与提醒会自动同步到这里</p>
+    h += `<div class="login-prompt"><h4>还没有追番，去新番页看看</h4>
+      <p>挑一部当季新番加入「想看」或「在看」，进度与提醒会自动同步到这里</p>
       <button class="btn btn-primary" data-go="/anime/season" type="button">去新番页</button></div>`;
   } else {
-    h += `<div class="grid grid-6">${watching.slice(0,6).map(a=>`
+    h += `<div class="grid grid-6">${watching.slice(0,6).map(a=>{
+      const isWanted = a.track === "wanted";
+      const airSub = a.status === "airing"
+        ? `<div class="card-sub">下一集：第 ${a.nextEpisode ?? a.ep + 1} 集</div>` : "";
+      return `
       <div class="anime-card"><div class="cover" data-detail="${a.id}"><img src="${a.coverThumb || a.cover}" alt="${esc(a.title)}" loading="lazy" decoding="async">
-        <span class="badge watching">在看</span></div>
+        <span class="badge ${isWanted ? "wanted" : "watching"}">${isWanted ? "想看" : "在看"}</span></div>
         <div class="card-body"><h4 data-detail="${a.id}">${esc(a.title)}</h4>
-          ${progressBlock(a)}
-          ${a.status === "airing" ? `<div class="card-sub">下一集：第 ${a.nextEpisode ?? a.ep + 1} 集</div>` : ""}
-          <button class="btn btn-primary btn-sm" data-plus="${a.id}" type="button">+1 集</button></div></div>`).join("")}</div>`;
+          ${isWanted
+            ? `<div class="card-sub">共 ${a.total ?? "?"} 集 · 还没开始看</div>${airSub}`
+            : `${progressBlock(a)}${airSub}`}
+          <button class="btn ${isWanted ? "btn-ghost" : "btn-primary"} btn-sm" data-plus="${a.id}" type="button">${isWanted ? "开始看" : "+1 集"}</button></div></div>`;
+    }).join("")}</div>`;
   }
   h += `</div></div>`;
 
@@ -1499,6 +1514,31 @@ function dropTag(name){
   modifyQuery({type: [...set].join(","), page: ""}, "/anime/all");
 }
 
+// 离线示例数据也支持与接口相同的数字、季度和分词查询。
+function filterDemoTitles(list, query){
+  const numerals = {零:0,〇:0,一:1,二:2,两:2,兩:2,三:3,四:4,五:5,六:6,七:7,八:8,九:9};
+  function variants(text){
+    return text.normalize("NFKC").toLowerCase()
+      .replace(/[一二三四五六七八九]?十[一二三四五六七八九]?|[零〇一二两兩三四五六七八九]+/gu, number=>{
+        const digits = number.replace(/[零〇一二两兩三四五六七八九]/gu, ch=>numerals[ch]);
+        if(!digits.includes("十")) return digits;
+        const [tens, ones] = digits.split("十");
+        return (tens || "1") + (ones || "0");
+      })
+      .replace(/第\s*(\d{1,3})\s*[季期]|(?<![a-z])(?:season|s)\s*(\d{1,3})(?![a-z0-9])|(?<!\d)(\d{1,3})\s*季/g,
+        (_,a,b,c)=>"第" + Number(a || b || c) + "季");
+  }
+  const compact = text=>text.replace(/[\s\-—–_·・,，.。:：;；!！?？"'“”‘’()（）\[\]【】《》<>/\\|~〜]+/gu,"");
+  const terms = variants(query).split(/\s+/u).map(compact).filter(Boolean);
+  return list.filter(anime=>{
+    const names = [anime.title,anime.orig].filter(Boolean);
+    if(names.some(name=>name.toLowerCase().includes(query.toLowerCase()))) return true;
+    const keys = names.map(name=>compact(variants(name)));
+    const forms = keys.concat(keys.map(key=>key.replace(/(?<=[\u3040-\u30ff\u3400-\u9fff\d])[的の](?=[\u3040-\u30ff\u3400-\u9fff])/gu,"")));
+    return terms.length > 0 && terms.every(term=>forms.some(form=>form.includes(term)));
+  });
+}
+
 function renderAll(q){
   const kw = (q.get("q")||"").trim();
   const types = (q.get("type")||"").split(",").filter(Boolean);
@@ -1519,7 +1559,7 @@ function renderAll(q){
   if(year) list = list.filter(a => String(a.year) === year);
   if(status) list = list.filter(a => a.status === status);
   if(formats.length) list = list.filter(a => formats.includes(a.format));
-  if(kw){ const k = kw.toLowerCase(); list = list.filter(a => a.title.toLowerCase().includes(k) || a.orig.toLowerCase().includes(k)); }
+  if(kw) list = filterDemoTitles(list, kw);
   if(sort === "hot") list.sort((a,b)=> b.hot - a.hot);
   else if(sort === "score") list.sort((a,b)=> (b.score==null?-1:b.score) - (a.score==null?-1:a.score));
   else list.sort((a,b)=> (b.startDate||"").localeCompare(a.startDate||""));
@@ -1554,8 +1594,8 @@ function renderAll(q){
       </div>
       <div class="lib-toolbar"><div class="result-count">共 <b>${total}</b> 部番剧${tag?` · 标签：${esc(tag)}`:""}</div>
         <div style="display:flex;gap:10px">
-          <div class="search-box" style="max-width:240px"><svg class="svg-icon"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
-            <input id="libSearch" placeholder="搜索中文名或原名" value="${esc(kw)}"></div>
+          <div class="search-box" style="max-width:240px"><svg class="svg-icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+            <input id="libSearch" placeholder="搜番名 / 拼音，空格分隔关键词" value="${esc(kw)}"></div>
           <select class="select" id="libSort">
             <option value="broadcast_desc" ${sort==="broadcast_desc"?"selected":""}>放送开始日</option>
             <option value="hot" ${sort==="hot"?"selected":""}>热度</option>
@@ -1600,7 +1640,7 @@ function renderDetail(id){
         ${zone}
       </div>
     </div>
-    ${Net.mode === "api" && App.loggedIn ? '<section id="animeMedia" class="media-panel" hidden></section>' : ""}
+    ${Net.mode === "api" && App.loggedIn ? '<section id="animeOnline" class="online-panel" hidden></section><section id="animeMedia" class="media-panel" hidden></section>' : ""}
   </div>${bar}</section>`;
 }
 
@@ -1694,7 +1734,7 @@ function renderWatching(q){
 
   let list = ANIME.filter(a => seg==="all" ? (a.track==="wanted"||a.track==="watching") : a.track===seg);
   if(!server){
-  if(kw){ const k = kw.toLowerCase(); list = list.filter(a => a.title.toLowerCase().includes(k) || a.orig.toLowerCase().includes(k)); }
+  if(kw) list = filterDemoTitles(list, kw);
   list.sort((a,b)=>{
     if(sort === "added") return (b.addedAt||"").localeCompare(a.addedAt||"");
     if(sort === "broadcast") return (a.weekday||9) - (b.weekday||9);
@@ -1713,14 +1753,14 @@ function renderWatching(q){
     <div class="page-head"><div><h1>我的追番</h1><p>管理追番状态、观看进度与更新提醒</p></div></div>
     ${trackTabs(seg)}
     <div class="toolbar">
-      <div class="search-box"><svg class="svg-icon"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
-        <input id="watchSearch" placeholder="在当前分段中搜索番剧（仅本人记录）" value="${esc(kw)}"></div>
+      <div class="search-box"><svg class="svg-icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+        <input id="watchSearch" placeholder="在当前分段中搜番名或拼音（仅本人记录）" value="${esc(kw)}"></div>
       <select class="select" id="watchSort">
         <option value="updated" ${sort==="updated"?"selected":""}>最近更新</option>
         <option value="added" ${sort==="added"?"selected":""}>加入时间</option>
         <option value="broadcast" ${sort==="broadcast"?"selected":""}>番剧放送时间</option></select>
     </div>
-    ${total ? `<div class="grid grid-4">${pageList.map(a=>trackCard(a,seg)).join("")}</div>${pagination(total,page,per)}`
+    ${total ? `<div class="grid grid-6">${pageList.map(a=>trackCard(a,seg)).join("")}</div>${pagination(total,page,per)}`
       : `<div class="empty">${empty}</div>`}
   </div></section>`;
 }
@@ -1753,7 +1793,7 @@ function renderCompleted(q){
     const g = groups[k];
     body += `<div class="quarter-group"><div class="quarter-head"><h3>${g.label}</h3>
       <span class="badge-count">${g.count ?? g.items.length} 部</span></div>
-      <div class="grid grid-4">${g.items.map(a=>`
+      <div class="grid grid-6">${g.items.map(a=>`
         <div class="anime-card track-card"><div class="cover" data-detail="${a.id}">
           <img src="${a.coverThumb || a.cover}" alt="${esc(a.title)}" loading="lazy" decoding="async"><span class="badge completed">已看完</span></div>
           <div class="card-body"><h4 data-detail="${a.id}">${esc(a.title)}</h4>
@@ -1767,7 +1807,7 @@ function renderCompleted(q){
   if(unknown.length){
     body += `<div class="quarter-group"><div class="quarter-head"><h3>时间未知</h3>
       <span class="badge-count">${server?.time_unknown.count ?? unknown.length} 部</span></div>
-      <div class="grid grid-4">${unknown.map(a=>`
+      <div class="grid grid-6">${unknown.map(a=>`
         <div class="anime-card track-card"><div class="cover" data-detail="${a.id}">
           <img src="${a.coverThumb || a.cover}" alt="${esc(a.title)}" loading="lazy" decoding="async"><span class="badge completed">已看完</span></div>
           <div class="card-body"><h4>${esc(a.title)}</h4><div class="card-sub">完成时间缺失</div>
@@ -2234,11 +2274,17 @@ async function commitTrack(a, payload, localApply){
     return true;
   }catch(e){
     if(e.code === 1003){
-      toast("数据已更新，请刷新后重试", "error");
-      if(Net.mode === "api"){
-        try{ const fresh = await API.track(a.trackId); if(fresh) applyTrack(a, fresh); render(); }
-        catch(_){ render(); }
+      /* 1003 有两种：版本过期（需刷新重取）与状态不允许（要如实告知原因），不能一律说"数据已更新" */
+      const stale = /刷新/.test(e.message || "");
+      if(stale){
+        toast("数据已更新，请刷新后重试", "error");
+        if(Net.mode === "api"){
+          try{ const fresh = await API.track(a.trackId); if(fresh) applyTrack(a, fresh); render(); }
+          catch(_){ render(); }
+        }
+        return false;
       }
+      toast(e.message || "当前状态不支持该操作", "error");
       return false;
     }
     toast(e.message || "操作失败，请稍后重试", "error");
@@ -2261,11 +2307,27 @@ async function addTrack(id){
     } else {
       a.track = "wanted"; a.watched = 0; a.addedAt = TODAY; a.version = (a.version || 0) + 1;
     }
-    toast("已加入追番（想看）", "success"); await navigate();
+    toast("已加入追番（想看）", "success");
+    /* 就地换掉按钮，不整页重绘：列表滚动位置、hero、已加载的图片都保持不变 */
+    refreshTrackButtons(a);
+    /* 详情页例外：加入后要带出「追番浮层」并撤掉底部固定主按钮，结构与列表不同 */
+    if(document.querySelector(".detail-bar")) await navigate();
   }catch(e){
     if(e.code === 1104){ toast("已在追番中", "info"); return; }
     toast(e.message || "操作失败，请稍后重试", "error");
   }
+}
+function refreshTrackButtons(a){
+  const html = trackBtn(a);
+  document.querySelectorAll(`[data-add="${a.id}"]`).forEach(el=>{
+    const box = document.createElement("div");
+    box.innerHTML = html;
+    const next = box.firstElementChild;
+    if(next) el.replaceWith(next);
+  });
+  document.querySelectorAll(`[data-cardmenu="${a.id}"]`).forEach(el=>{
+    if(el.classList.contains("track-btn")) el.textContent = TRACK_CN[a.track] + " ▾";
+  });
 }
 async function setTrack(id, status){
   const a = findById(id); if(!a) return;
@@ -2414,7 +2476,11 @@ function parseHash(){
   const q = new URLSearchParams(i >= 0 ? raw.slice(i + 1) : "");
   return {path, q};
 }
-const NEED_AUTH = ["/me", "/me/watching", "/me/completed", "/me/notifications", "/me/stats", "/me/settings", "/me/security", "/calendar"];
+const NEED_AUTH = ["/me", "/me/watching", "/me/completed", "/me/notifications", "/me/stats", "/me/settings", "/me/security", "/calendar", "/settings/online"];
+
+function renderOnlineRulesPage(){
+  return `<section class="view"><div class="wrap"><div id="onlineRulesPage" class="online-rules-page" hidden></div></div></section>`;
+}
 
 function updateChrome(path){
   const isAuth = path === "/login" || path === "/register";
@@ -2439,6 +2505,8 @@ function updateChrome(path){
 function render(){
   disposeMedia?.();
   disposeMedia = null;
+  disposeOnline?.();
+  disposeOnline = null;
   const {path, q} = parseHash();
   if((path === "/login" || path === "/register") && App.loggedIn){ history.replaceState(null,"","#/"); return navigate(); }
   if(NEED_AUTH.includes(path) && !App.loggedIn){
@@ -2463,6 +2531,7 @@ function render(){
   else if(path === "/me/notifications") html = renderNotifications(q);
   else if(path === "/calendar") html = renderCalendar();
   else if(path === "/ai") html = renderAi();
+  else if(path === "/settings/online") html = renderOnlineRulesPage();
   else html = render404(path);
   const isAuth = path === "/login" || path === "/register";
   $("app").innerHTML = html + (isAuth ? "" : footerHtml());
@@ -2485,6 +2554,35 @@ function render(){
       if(media.isConnected){
         media.hidden = false;
         media.textContent = "媒体库加载失败，刷新页面后重试。";
+      }
+    });
+  }
+  const online = $("animeOnline");
+  if(online){
+    const anime = findById(path.split("/")[2]);
+    import("./assets/online.js").then(({mountOnline})=>{
+      if(!online.isConnected) return;
+      disposeOnline = mountOnline(online, {
+        anime, request:req, apiBase:CONFIG.apiBase, escape:esc,
+        onTrackUpdated(track){
+          applyTrack(anime, track);
+          if(online.isConnected){
+            const zone = $("app").querySelector(".track-zone");
+            if(zone) zone.outerHTML = renderDetailTracking(anime).zone;
+          }
+        }
+      });
+    }).catch(()=>{ if(online.isConnected) online.hidden = true; });
+  }
+  const rulesPage = $("onlineRulesPage");
+  if(rulesPage){
+    import("./assets/online-rules.js").then(({mountOnlineRules})=>{
+      if(!rulesPage.isConnected) return;
+      disposeOnline = mountOnlineRules(rulesPage, {request:req, escape:esc});
+    }).catch(()=>{
+      if(rulesPage.isConnected){
+        rulesPage.hidden = false;
+        rulesPage.textContent = "看番规则加载失败，刷新页面后重试。";
       }
     });
   }
@@ -2724,6 +2822,23 @@ $("modalMask").addEventListener("click", e => { if(e.target === $("modalMask")) 
 document.addEventListener("keydown", e => { if(e.key === "Escape"){ closeModal(); closeMenu(); } });
 
 let searchTimer;
+function queueTitleSearch(input, composing){
+  const path = {watchSearch:"/me/watching", libSearch:"/anime/all"}[input.id];
+  if(!path || parseHash().path !== path) return;
+  clearTimeout(searchTimer);
+  // 旧请求可能在防抖期间返回，此时替换输入框会打断输入法并丢掉最新的关键词。
+  if($("app").hasAttribute("aria-busy")){
+    ++navigation;
+    $("app").removeAttribute("aria-busy");
+  }
+  if(composing) return;
+  searchTimer = setTimeout(()=>{
+    if(input.isConnected && parseHash().path === path){
+      modifyQuery({q:input.value.trim(), page:""}, path);
+    }
+  }, 250);
+}
+document.addEventListener("compositionstart", e => queueTitleSearch(e.target, true));
 document.addEventListener("input", e => {
   const input = e.target;
   /* 标签搜索是纯前端过滤候选池，不触发路由，避免每敲一个字都重渲染整页 */
@@ -2732,14 +2847,7 @@ document.addEventListener("input", e => {
     if(!e.isComposing) renderTagSuggest();
     return;
   }
-  const path = {watchSearch:"/me/watching", libSearch:"/anime/all"}[input.id];
-  if(!path || e.isComposing) return;
-  clearTimeout(searchTimer);
-  searchTimer = setTimeout(()=>{
-    if(input.isConnected && parseHash().path === path){
-      modifyQuery({q:input.value.trim(), page:""}, path);
-    }
-  }, 250);
+  queueTitleSearch(input, e.isComposing);
 });
 document.addEventListener("focusin", e => {
   if(e.target.id === "tagPick") renderTagSuggest();

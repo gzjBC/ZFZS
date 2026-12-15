@@ -159,6 +159,8 @@ python db/migrate.py revision --autogenerate -m "add xxx"   # 改表后追加版
 3. 打开番剧详情，「下载资源」会自动查找蜜柑计划并绑定可核验的来源。有多个候选时可选择，也可以手动填写公开番剧页、RSS 或番剧编号。链接交给你使用的下载器处理。
 4. 下载器使用单独的临时目录，把完成的 MP4 移入媒体目录。例子为 `番剧名/番剧名 S01E01.mp4`。如果有外挂字幕，使用同目录下的 `番剧名 S01E01.vtt`。在「本地入库」扫描并确认集数后即可播放。文件被移动或替换时重新扫描确认。
 
+首次扫描会读取视频里的音视频数据包，跳过仍有 aria2 下载标记、内容截断或存在未写入分片特征的文件。后续扫描复用未变文件的检查结果。下载器的完成目录仍是判断下载任务已经结束的依据。
+
 `MIKAN_BASE_URL` 默认使用 `https://mikanani.me`。`MIKAN_TIMEOUT` 默认 6 秒，`MIKAN_CACHE_SECONDS` 默认 900 秒。来源失败时保留最近成功列表。
 
 ## 五、实现口径要点
@@ -263,3 +265,24 @@ Python / curl 不读系统代理，需在 `.env` 配 `BANGUMI_PROXY`。
 不起服务也能做的验证：`services` 层直接调用 + OpenAPI 路由表静态校验
 （`tests/test_contract_and_internal.py` 校验 33 条路由齐全且固定路径先于参数路径注册）+
 自建同步 ASGI 驱动 `test/support/asgi_driver.py`（不依赖 socket）。
+
+## 七、在线看番（M7）
+
+> 仅本地/自用；不要把本站公开部署为在线影视站。仓库**不内置任何站点规则**。
+
+1. 迁移：`uv run alembic upgrade head`（`0006_online` 建 `online_rules` / `online_bindings` / `online_progress` 三表；先备份真实库）。
+2. `.env` 配置：`ONLINE_ENABLED=true`；`ONLINE_OWNER_USER_ID`（0 时回退 `MEDIA_OWNER_USER_ID`）。
+   可选 `ONLINE_VIEW_SCOPE=owner|all`、`ONLINE_TIMEOUT`、`ONLINE_RATE_LIMIT` 等，见 `.env.example`。
+3. 登录部署者账号，进入「头像菜单 → 看番规则」（`#/settings/online`），导入 Kazumi XPath 规则 JSON。
+   规则字段：`name/version/baseURL/searchURL/searchList/searchName/searchResult/chapterRoads/chapterResult`；
+   可选扩展 `videoURL`（`{"mode":"xpath"|"regex","value":"..."}`）或 `videoURLs` 数组。
+   本期不支持 API 模式（L3），需要 WebView 的站点走手动直链。
+4. 打开番剧详情 →「在线观看」→ 搜索本番 → 选择条目 → 选线路与分集即可播放。
+   播放地址为 2 小时签名令牌；HLS 由 `frontend/assets/vendor/hls.min.js`（hls.js 1.5.20，Apache-2.0，许可证 `hls.LICENSE`）播放；
+   代理做 SSRF 校验、头白名单、Range 与 HLS URI 改写；接口/错误码见《接口文档.md》§12。
+5. 测试：`pytest test/test_online_api.py`（规则导入、搜索、绑定、分集、解析、代理、进度、越权、SSRF）。
+   浏览器验收见根目录 `项目进度.md`、`test/E2E截图/` 与 `test/原型截图/`。
+
+安全边界：令牌绑定登录用户；代理拒绝私网/回环/保留地址与 80/443 以外端口；不转发 Cookie/Authorization；
+不存播放直链、不落盘分片；播放不修改追番进度。需要公网访问时请自行加 HTTPS、反向代理与访问控制，
+并自行确认当地法律与源站条款。

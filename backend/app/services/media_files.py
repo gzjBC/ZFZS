@@ -11,12 +11,17 @@ import os
 import stat
 import struct
 from collections.abc import Iterator
+from functools import lru_cache
 from pathlib import Path, PurePosixPath
+from typing import BinaryIO
+
+import av
 
 from app.core.config import BACKEND_DIR, settings
 
 _BOX = struct.Struct(">I4s")
 _WIDE_SIZE = struct.Struct(">Q")
+_ZERO_RUN = bytes(32)
 
 
 def library_root() -> Path | None:
@@ -60,32 +65,97 @@ def resolve_file(root: Path, key: str) -> tuple[Path, os.stat_result] | None:
         return None
 
 
-def is_finalized(path: Path, info: os.stat_result) -> bool:
-    """检查 MP4 顶层容器。跳过缺少索引或字节不完整的下载。"""
-    if path.suffix.lower() != ".mp4":
-        return False
+def _complete_boxes(stream: BinaryIO, file_size: int) -> bool:
     offset = 0
     boxes = set()
-    try:
-        with path.open("rb") as stream:
-            while offset < info.st_size:
-                stream.seek(offset)
-                size, kind = _BOX.unpack(stream.read(_BOX.size))
-                header = _BOX.size
-                if size == 1:
-                    size = _WIDE_SIZE.unpack(stream.read(_WIDE_SIZE.size))[0]
-                    header += _WIDE_SIZE.size
-                if size < header or offset + size > info.st_size:
+    while offset < file_size:
+        stream.seek(offset)
+        size, kind = _BOX.unpack(stream.read(_BOX.size))
+        header = _BOX.size
+        if size == 1:
+            size = _WIDE_SIZE.unpack(stream.read(_WIDE_SIZE.size))[0]
+            header += _WIDE_SIZE.size
+        elif size == 0:
+            size = file_size - offset
+        if size < header or offset + size > file_size:
+            return False
+        if size > header:
+            boxes.add(kind)
+        offset += size
+    return {b"ftyp", b"moov", b"mdat"} <= boxes
+
+
+def _complete_samples(stream: BinaryIO) -> bool:
+    """按轨道索引读取音视频包，忽略容器内合法的对齐填充。"""
+    stream.seek(0)
+    has_video = False
+    suspect_streams = set()
+    with av.open(stream, format="mov") as container:
+        tracks = (*container.streams.video, *container.streams.audio)
+        if not container.streams.video:
+            return False
+        for packet in container.demux(*tracks):
+            if not packet.size:
+                continue
+            if packet.is_corrupt:
+                return False
+            track = packet.stream
+            has_video |= track.type == "video"
+            if track.codec_context and track.codec_context.name in {"h264", "hevc", "aac"}:
+                data = bytes(packet)
+                contains_zero_run = _ZERO_RUN in data
+                if contains_zero_run or len(data) < len(_ZERO_RUN):
+                    if not data.strip(b"\x00"):
+                        return False
+                if contains_zero_run:
+                    suspect_streams.add(track.index)
+    if not has_video or not suspect_streams:
+        return has_video
+
+    # 压缩包里的长零段可能是未写入的分片，也可能是编码器填充。仅在此时解码核验。
+    stream.seek(0)
+    with av.open(stream, format="mov") as container:
+        for index in suspect_streams:
+            container.streams[index].codec_context.options = {"err_detect": "explode"}
+        decoded = set()
+        for packet in container.demux(*(container.streams[index] for index in suspect_streams)):
+            for frame in packet.decode():
+                if frame.is_corrupt:
                     return False
-                if size > header:
-                    boxes.add(kind)
-                offset += size
-            latest = os.fstat(stream.fileno())
-        return {b"ftyp", b"moov", b"mdat"} <= boxes and (latest.st_size, latest.st_mtime_ns) == (
-            info.st_size,
-            info.st_mtime_ns,
+                decoded.add(packet.stream.index)
+    return decoded == suspect_streams
+
+
+def _identity(info: os.stat_result) -> tuple[int, ...]:
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns
+
+
+@lru_cache(maxsize=1024)
+def _complete_video(path: Path, identity: tuple[int, ...]) -> bool:
+    with path.open("rb") as stream:
+        info = os.fstat(stream.fileno())
+        return (
+            _identity(info) == identity
+            and _complete_boxes(stream, info.st_size)
+            and _complete_samples(stream)
+            and _identity(os.fstat(stream.fileno())) == identity
         )
-    except (OSError, struct.error):
+
+
+def is_finalized(path: Path, info: os.stat_result) -> bool:
+    """扫描和确认时均核对下载控制文件与视频状态，重用未变文件的内容检查。"""
+    if path.suffix.lower() != ".mp4":
+        return False
+    marker = path.with_name(path.name + ".aria2")
+    try:
+        identity = _identity(info)
+        return (
+            not marker.exists()
+            and _complete_video(path, identity)
+            and _identity(path.stat()) == identity
+            and not marker.exists()
+        )
+    except (OSError, av.FFmpegError, struct.error, ValueError):
         return False
 
 

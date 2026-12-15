@@ -130,6 +130,18 @@ def test_home_after_tracking(user, seeded):
     assert card["next_episode"] == 10, "在播番下一集 = 已更新 + 1"
 
 
+def test_home_continue_includes_wanted(user, seeded):
+    """继续追番：在看排前、想看接在后，卡片带 track_status 供前端区分按钮语义。"""
+    c, _u = user
+    c.ok("POST", "/api/v1/tracks", json={"anime_id": seeded[0], "status": "watching", "watched_episodes": 2})
+    c.ok("POST", "/api/v1/tracks", json={"anime_id": seeded[1], "status": "wanted"})
+    data = c.ok("GET", "/api/v1/home")
+    items = data["continue_watching"]["items"]
+    assert [i["track_status"] for i in items][:2] == ["watching", "wanted"], "在看应排在想看之前"
+    assert items[0]["anime_id"] == seeded[0]
+    assert items[1]["anime_id"] == seeded[1] and items[1]["watched_episodes"] == 0
+
+
 # ---------------------------------------------------------------- AI（默认关闭）
 def test_ai_disabled_all_three(user, seeded):
     c, _u = user

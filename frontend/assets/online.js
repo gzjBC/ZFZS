@@ -1,0 +1,669 @@
+// 在线看番：详情页「在线观看」区块。依赖同源 /api/v1 与本地 hls.js（按需加载）。
+let hlsPromise = null;
+
+function loadHls() {
+  if(window.Hls) return Promise.resolve(window.Hls);
+  if(!hlsPromise) {
+    hlsPromise = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = new URL("./vendor/hls.min.js", import.meta.url).href;
+      script.async = true;
+      script.onload = () => {
+        if(window.Hls) {
+          resolve(window.Hls);
+        } else {
+          hlsPromise = null;
+          reject(new Error("hls.js 加载失败"));
+        }
+      };
+      script.onerror = () => {
+        hlsPromise = null;
+        reject(new Error("hls.js 加载失败"));
+      };
+      document.head.appendChild(script);
+    });
+  }
+  return hlsPromise;
+}
+
+export function mountOnline(root, {anime, request, apiBase, escape, onTrackUpdated}) {
+  const controller = new AbortController();
+  const {signal} = controller;
+  const view = {
+    rules: [], ruleId: null, view: null, binding: null, roads: [], episodes: [], road: 0,
+    searchResults: [], episode: null, player: null, shellBuilt: false
+  };
+  const $ = selector => root.querySelector(selector);
+  const read = (path, opts) => request("GET", path, opts);
+  const post = (path, body, opts) => request("POST", path, {body, ...opts});
+  const put = (path, body, opts) => request("PUT", path, {body, ...opts});
+
+  function status(text, error = false) {
+    if(signal.aborted) return;
+    const node = $("[data-online-status]");
+    if(!node) return;
+    node.textContent = text || "";
+    node.classList.toggle("online-error", !!error);
+  }
+
+  function safeUrl(value) {
+    const text = String(value || "").trim();
+    return /^https?:\/\//i.test(text) ? text : "";
+  }
+
+  function absolutePlayUrl(value) {
+    const url = String(value || "");
+    if(/^https?:\/\//i.test(url)) return url;
+    if(/^https?:\/\//i.test(apiBase)) return new URL(apiBase).origin + url;
+    return url;
+  }
+
+  function showEmpty() {
+    if(!$("[data-online-empty]")) return;
+    $("[data-online-empty]").hidden = false;
+    $("[data-online-content]").hidden = true;
+  }
+
+  function renderShell() {
+    if(view.shellBuilt) return;
+    view.shellBuilt = true;
+    root.innerHTML = `
+      <div class="online-panel__head">
+        <div>
+          <h3 class="online-panel__title">在线观看</h3>
+          <p class="online-panel__sub">导入规则后在站内直接播放；不下载、不落盘。播放不会修改你的追番集数。</p>
+        </div>
+        <div class="online-panel__links">
+          <span class="online-badge">本机自用</span>
+          <a class="more-link" href="#/settings/online">看番规则 →</a>
+        </div>
+      </div>
+      <div class="online-empty" data-online-empty hidden>
+        <strong>还没有导入看番规则</strong>
+        <p class="hint">仓库不内置任何站点规则。请先在「看番规则」导入一份 Kazumi 格式 JSON。</p>
+        <div class="online-empty__actions">
+          <a class="btn btn-primary btn-sm" href="#/settings/online">去导入规则</a>
+        </div>
+      </div>
+      <div data-online-content>
+        <div class="online-toolbar">
+          <label class="online-field">规则
+            <select class="input" data-online-rule aria-label="规则"></select>
+          </label>
+          <button class="btn btn-primary btn-sm" type="button" data-online-search>搜索本番</button>
+          <button class="btn btn-ghost btn-sm" type="button" data-online-rules-btn>规则管理</button>
+          <span class="online-toolbar__hint">同名 / 续作 / 季数请手动选择</span>
+        </div>
+        <div class="online-search">
+          <label class="online-field online-field--grow">搜索词
+            <input class="input" data-online-keyword value="${escape(anime.title || "")}" maxlength="100" aria-label="搜索词">
+          </label>
+        </div>
+        <div class="online-results" data-online-results hidden></div>
+        <div class="online-bound" data-online-bound hidden></div>
+        <div class="online-roads" data-online-roads></div>
+        <div class="online-episodes" data-online-episodes></div>
+        <div class="online-player" data-online-player hidden>
+          <div class="online-player__screen">
+            <video data-online-video controls playsinline preload="metadata" crossorigin="use-credentials"></video>
+            <button class="online-player__play" type="button" data-online-play hidden>▶ 点击播放</button>
+            <div class="online-player__placeholder" data-online-placeholder>选择一集开始播放</div>
+            <div class="online-fail" data-online-fail hidden>
+              <strong data-online-fail-title>未找到播放地址</strong>
+              <p class="hint" data-online-fail-text></p>
+              <div class="online-fail__actions">
+                <button class="btn btn-primary btn-sm" type="button" data-online-retry>重试</button>
+                <button class="btn btn-ghost btn-sm" type="button" data-online-manual-toggle>手动贴直链</button>
+                <a class="btn btn-ghost btn-sm" data-online-source target="_blank" rel="noopener noreferrer" hidden>打开源站</a>
+              </div>
+              <div class="online-manual" data-online-manual hidden>
+                <input class="input" data-online-manual-input maxlength="2048" placeholder="粘贴 m3u8 / mp4 地址" aria-label="手动直链">
+                <button class="btn btn-primary btn-sm" type="button" data-online-manual-use>使用此地址</button>
+              </div>
+            </div>
+          </div>
+          <div class="online-actions">
+            <button class="btn btn-ghost btn-sm" type="button" data-online-prev>上一集</button>
+            <button class="btn btn-ghost btn-sm" type="button" data-online-next>下一集</button>
+            <button class="btn btn-ghost btn-sm" type="button" data-online-reparse>重新解析</button>
+            <a class="btn btn-ghost btn-sm" data-online-source2 target="_blank" rel="noopener noreferrer">打开源站</a>
+            <button class="btn btn-primary btn-sm" type="button" data-online-watched hidden>记为已看</button>
+          </div>
+          <p class="hint" data-online-save></p>
+        </div>
+        <p class="hint" data-online-status role="status"></p>
+      </div>`;
+  }
+
+  function renderRuleOptions(selectedId) {
+    const select = $("[data-online-rule]");
+    if(!select) return;
+    const current = selectedId ?? view.ruleId ?? (view.rules[0]?.id ?? null);
+    select.innerHTML = view.rules.map(rule => `
+      <option value="${rule.id}" ${rule.id === current ? "selected" : ""}>
+        ${escape(rule.name)} · ${escape(rule.version)} · ${escape(rule.compat)}${rule.enabled ? "" : "（已停用）"}
+      </option>`).join("");
+    view.ruleId = current;
+  }
+
+  function renderResults(items) {
+    const box = $("[data-online-results]");
+    if(!box) return;
+    view.searchResults = items || [];
+    box.hidden = false;
+    if(!view.searchResults.length) {
+      box.innerHTML = '<div class="online-results__head"><span>搜索结果</span><span>0 条</span></div><p class="online-hint">该规则没搜到这部番，换个关键词或换条规则。</p>';
+      return;
+    }
+    box.innerHTML = `<div class="online-results__head"><span>搜索结果</span><span>${view.searchResults.length} 条</span></div>` +
+      view.searchResults.map((item, index) => `
+        <div class="online-result">
+          <div><strong>${escape(item.title)}</strong><small>${escape(item.url)}</small></div>
+          <button class="btn btn-ghost btn-sm" type="button" data-online-pick="${index}">选择</button>
+        </div>`).join("");
+  }
+
+  function renderEpisodes() {
+    const box = $("[data-online-episodes]");
+    if(!box) return;
+    if(!view.episodes.length) {
+      box.innerHTML = '<p class="online-hint">没有解析到分集，可能是规则过期或条目页结构变化。</p>';
+      return;
+    }
+    box.innerHTML = view.episodes.map(episode => `
+      <button class="online-episode ${episode.key === view.episode?.key ? "is-current" : ""}
+        ${episode.watched ? "is-done" : episode.position_ms > 0 ? "is-progress" : ""}" type="button"
+        data-online-episode="${escape(episode.key)}" title="${escape(episode.label)}">
+        ${escape(episode.episode_no ?? episode.label)}
+      </button>`).join("");
+  }
+
+  function renderBound() {
+    const binding = view.binding;
+    const bound = $("[data-online-bound]");
+    if(!bound) return;
+    if(!binding) {
+      bound.hidden = true;
+      $("[data-online-roads]").innerHTML = "";
+      $("[data-online-episodes]").innerHTML = "";
+      $("[data-online-player]").hidden = true;
+      return;
+    }
+    const sourceUrl = safeUrl(binding.entry_url);
+    bound.hidden = false;
+    bound.innerHTML = `
+      <div class="online-bound__text">当前：<strong>${escape(binding.rule_name)}</strong> · <strong>${escape(binding.entry_title)}</strong></div>
+      <div class="online-bound__actions">
+        <button class="btn btn-ghost btn-sm" type="button" data-online-change>换源</button>
+        <button class="btn btn-ghost btn-sm" type="button" data-online-refresh>刷新分集</button>
+        ${sourceUrl ? `<a class="more-link" href="${escape(sourceUrl)}" target="_blank" rel="noopener noreferrer">打开源站 ↗</a>` : ""}
+      </div>`;
+    root.querySelectorAll("[data-online-source],[data-online-source2]").forEach(link => {
+      if(sourceUrl) {
+        link.href = sourceUrl;
+        link.hidden = false;
+      } else {
+        link.removeAttribute("href");
+        link.hidden = true;
+      }
+    });
+    const roads = $("[data-online-roads]");
+    roads.innerHTML = view.roads.length > 1 ? view.roads.map(road => `
+      <button class="road ${road.index === view.road ? "is-active" : ""}" type="button"
+        data-online-road="${road.index}" role="tab" aria-selected="${road.index === view.road}">${escape(road.name || `线路 ${road.index + 1}`)}</button>`).join("") : "";
+    renderEpisodes();
+  }
+
+  function applyView(data) {
+    view.view = data;
+    view.binding = data.binding;
+    view.roads = data.roads || [];
+    view.episodes = data.episodes || [];
+    view.road = data.binding?.road_index ?? 0;
+    view.episode = null;
+    if(data.binding) renderRuleOptions(data.binding.rule_id);
+    renderBound();
+    if(data.status === "stale") status("源站暂时不可用，当前显示上次成功读取的分集。");
+    else if(data.status === "unavailable") status("源站暂时不可用，且没有可用缓存。");
+    else status("");
+  }
+
+  async function loadRules() {
+    try {
+      const data = await read("/online/rules", {query: {page: 1, page_size: 100}, timeout: 10000});
+      if(signal.aborted) return false;
+      view.rules = data.items || [];
+      return true;
+    } catch(error) {
+      if(signal.aborted) return false;
+      if(error.code === 2200 || error.code === 1002 || error.code === 1100) {
+        root.hidden = true;
+        return false;
+      }
+      root.hidden = false;
+      renderShell();
+      status(error.message || "在线看番暂不可用", true);
+      return false;
+    }
+  }
+
+  async function loadView() {
+    try {
+      const data = await read(`/online/animes/${anime.id}`, {timeout: 30000});
+      if(signal.aborted) return;
+      renderShell();
+      root.hidden = false;
+      renderRuleOptions(view.rules[0]?.id);
+      applyView(data);
+    } catch(error) {
+      if(signal.aborted) return;
+      if(error.code === 2200 || error.code === 1002 || error.code === 1100) {
+        root.hidden = true;
+        return;
+      }
+      renderShell();
+      root.hidden = false;
+      status(error.message || "在线阅读数据加载失败", true);
+    }
+  }
+
+  async function doSearch() {
+    const keyword = ($("[data-online-keyword]")?.value || "").trim();
+    const select = $("[data-online-rule]");
+    const ruleId = Number(select?.value || 0);
+    if(!keyword) return status("请输入搜索词", true);
+    if(!ruleId) return status("还没有可用的规则", true);
+    const button = $("[data-online-search]");
+    button.disabled = true;
+    status("正在搜索…");
+    try {
+      const data = await post(`/online/rules/${ruleId}/search`, {keyword}, {timeout: 30000});
+      if(signal.aborted) return;
+      view.ruleId = ruleId;
+      renderResults(data.items || []);
+      status(`搜索完成，共 ${data.items?.length || 0} 条。`);
+    } catch(error) {
+      if(signal.aborted) return;
+      renderResults([]);
+      status(error.message || "搜索失败", true);
+    } finally {
+      if(button.isConnected) button.disabled = false;
+    }
+  }
+
+  async function pick(index) {
+    const item = view.searchResults[index];
+    const ruleId = Number($("[data-online-rule]")?.value || 0);
+    if(!item || !ruleId) return;
+    const button = root.querySelector(`[data-online-pick="${index}"]`);
+    if(button) button.disabled = true;
+    status("正在绑定条目并读取分集…");
+    try {
+      const data = await put(`/online/animes/${anime.id}/binding`, {
+        rule_id: ruleId, entry_url: item.url, entry_title: item.title
+      }, {timeout: 40000});
+      if(signal.aborted) return;
+      view.ruleId = ruleId;
+      renderRuleOptions(ruleId);
+      renderResults([]);
+      $("[data-online-results]").hidden = true;
+      applyView(data);
+      if(data.status === "ready") status("已绑定，分集已加载。");
+    } catch(error) {
+      if(!signal.aborted) status(error.message || "绑定失败", true);
+    } finally {
+      if(button?.isConnected) button.disabled = false;
+    }
+  }
+
+  function showPlayOverlay() {
+    const overlay = $("[data-online-play]");
+    if(overlay) overlay.hidden = false;
+  }
+
+  function hidePlayOverlay() {
+    const overlay = $("[data-online-play]");
+    if(overlay) overlay.hidden = true;
+  }
+
+  function beginPlay(state) {
+    const promise = state.video.play();
+    if(!promise) return;
+    promise.then(() => {
+      if(view.player === state) hidePlayOverlay();
+    }).catch(() => {
+      if(view.player === state) showPlayOverlay();
+    });
+  }
+
+  function showFail(error) {
+    const player = $("[data-online-player]");
+    if(!player) return;
+    player.hidden = false;
+    hidePlayOverlay();
+    $("[data-online-placeholder]").hidden = true;
+    $("[data-online-fail]").hidden = false;
+    const titles = {
+      2201: "规则不可用", 2202: "源站暂时不可用", 2203: "源站拒绝了请求",
+      2204: "未找到播放地址", 2205: "播放请求被拒绝", 2206: "播放清单格式异常"
+    };
+    $("[data-online-fail-title]").textContent = titles[error.code] || "播放地址解析失败";
+    const backendText = (error.message || "").trim();
+    $("[data-online-fail-text]").textContent = error.code === 2204
+      ? (backendText && !backendText.includes("未找到播放地址") ? backendText + " " : "")
+        + "可以重试、手动粘贴 m3u8/mp4 地址，或打开源站。"
+      : (error.message || "请稍后重试，或打开源站查看。");
+    $("[data-online-manual]").hidden = error.code !== 2204;
+    status("");
+  }
+
+  function stopPlayer() {
+    const state = view.player;
+    if(!state) return;
+    view.player = null;
+    remember(state);
+    void savePosition(state);
+    hidePlayOverlay();
+    if(state.hls) {
+      state.hls.destroy();
+      state.hls = null;
+    }
+    state.video.pause();
+    state.video.removeAttribute("src");
+    state.video.load();
+  }
+
+  function remember(state, periodic = false) {
+    if(!state?.ready || !Number.isFinite(state.video.currentTime)) return;
+    const position = Math.max(0, Math.round(state.video.currentTime * 1000));
+    if(Math.abs(position - state.desired) < (periodic ? 5000 : 100)) return;
+    state.desired = position;
+    void savePosition(state);
+  }
+
+  async function savePosition(state) {
+    if(!state.ready || state.saving || state.blocked || state.desired === state.saved) return;
+    state.saving = true;
+    const duration = Number.isFinite(state.video.duration) ? Math.round(state.video.duration * 1000) : null;
+    try {
+      const saved = await put(
+        `/online/animes/${anime.id}/episodes/${encodeURIComponent(state.episode.key)}/progress`,
+        {position_ms: state.desired, duration_ms: duration, revision: state.episode.revision || 0},
+        {timeout: 15000}
+      );
+      Object.assign(state.episode, {
+        position_ms: saved.position_ms, duration_ms: saved.duration_ms, revision: saved.revision,
+        watched: !!(saved.duration_ms && saved.position_ms >= saved.duration_ms * 0.95)
+      });
+      state.saved = saved.position_ms;
+      if(view.player === state && !signal.aborted) {
+        $("[data-online-save]").textContent = "";
+        renderEpisodes();
+      }
+    } catch(error) {
+      state.blocked = error.code === 1003;
+      if(view.player === state && !signal.aborted) {
+        $("[data-online-save]").textContent = error.message || "进度保存失败";
+      }
+      return;
+    } finally {
+      state.saving = false;
+    }
+    if(state.desired !== state.saved) void savePosition(state);
+  }
+
+  async function startPlayer(data, episode) {
+    const player = $("[data-online-player]");
+    const video = $("[data-online-video]");
+    const nativeHls = !!video.canPlayType("application/vnd.apple.mpegurl")
+      && /safari/i.test(navigator.userAgent) && !/chrome|chromium|edg/i.test(navigator.userAgent);
+    if(data.play_type === "hls" && !nativeHls && !(window.Hls && Hls.isSupported())) {
+      try {
+        await loadHls();
+      } catch {
+        showFail({code: 2206, message: "播放器加载失败，请刷新重试。"});
+        return;
+      }
+    }
+    player.hidden = false;
+    showPlayOverlay();
+    $("[data-online-placeholder]").hidden = true;
+    $("[data-online-fail]").hidden = true;
+    const playUrl = absolutePlayUrl(data.play_url);
+    const state = {
+      episode, video, hls: null, ready: false, saving: false, blocked: false,
+      saved: episode.position_ms || 0, desired: episode.position_ms || 0
+    };
+    view.player = state;
+    if(data.play_type === "hls") {
+      if(window.Hls && Hls.isSupported()) {
+        const hls = new Hls({enableWorker: true, xhrSetup(xhr) { xhr.withCredentials = true; }});
+        hls.on(Hls.Events.ERROR, (_event, detail) => {
+          if(detail.fatal && view.player === state) showFail({code: 2206, message: "播放失败，请重新解析。"});
+        });
+        hls.loadSource(playUrl);
+        hls.attachMedia(video);
+        state.hls = hls;
+      } else if(nativeHls) {
+        video.src = playUrl;
+      } else {
+        showFail({code: 2206, message: "当前浏览器不支持 HLS，请用 Chrome/Edge。"});
+        return;
+      }
+    } else {
+      video.src = playUrl;
+    }
+    video.onloadedmetadata = () => {
+      if(state.saved > 0 && state.saved / 1000 < (Number.isFinite(video.duration) ? video.duration : Infinity)) {
+        video.currentTime = state.saved / 1000;
+      }
+      state.ready = true;
+      beginPlay(state);
+    };
+    video.ontimeupdate = () => remember(state, true);
+    video.onseeked = () => remember(state);
+    video.onplaying = () => { if(view.player === state) hidePlayOverlay(); };
+    video.onpause = () => {
+      remember(state);
+      if(view.player === state && state.ready && !video.ended) showPlayOverlay();
+    };
+    video.onended = () => remember(state);
+    updateWatchedButton();
+  }
+
+  async function resolveEpisode(episode, manualUrl) {
+    if(!episode) return;
+    stopPlayer();
+    view.episode = episode;
+    renderEpisodes();
+    const player = $("[data-online-player]");
+    player.hidden = false;
+    hidePlayOverlay();
+    $("[data-online-placeholder]").hidden = false;
+    $("[data-online-placeholder]").textContent = "正在解析播放地址…";
+    $("[data-online-fail]").hidden = true;
+    $("[data-online-save]").textContent = "";
+    status("正在解析播放地址…");
+    updateWatchedButton();
+    try {
+      const data = await post(
+        `/online/animes/${anime.id}/episodes/${encodeURIComponent(episode.key)}/resolve`,
+        manualUrl ? {manual_url: manualUrl} : {},
+        {timeout: 60000}
+      );
+      if(signal.aborted) return;
+      let target = episode;
+      if(data.fallback) {
+        // 后端在当前线路取不到地址时已自动换线，这里把界面切到实际生效的线路。
+        const from = data.fallback.from_name || `线路 ${data.fallback.from + 1}`;
+        const to = data.fallback.to_name || `线路 ${data.fallback.to + 1}`;
+        const fresh = await read(`/online/animes/${anime.id}`, {query: {road: data.fallback.to}, timeout: 30000});
+        if(signal.aborted) return;
+        view.road = data.fallback.to;
+        view.view = fresh;
+        view.binding = fresh.binding;
+        view.roads = fresh.roads || view.roads;
+        view.episodes = fresh.episodes || [];
+        renderBound();
+        target = view.episodes.find(item => String(item.key) === String(episode.key)) || episode;
+        view.episode = target;
+        renderEpisodes();
+        status(`${from} 取不到播放地址，已自动切到 ${to}。`);
+      }
+      $("[data-online-placeholder]").hidden = true;
+      if(!data.fallback) status("");
+      await startPlayer(data, target);
+    } catch(error) {
+      if(signal.aborted) return;
+      showFail(error);
+    }
+  }
+
+  function episodeIndex() {
+    return view.episodes.findIndex(episode => episode.key === view.episode?.key);
+  }
+
+  function updateWatchedButton() {
+    const button = $("[data-online-watched]");
+    if(!button) return;
+    const eligible = !!anime.trackId && ["wanted", "watching"].includes(anime.track) &&
+      view.episode?.episode_no != null && view.episode.episode_no === anime.watched + 1;
+    button.hidden = !eligible;
+  }
+
+  async function markWatched() {
+    if(!view.episode || !anime.trackId) return;
+    const episode = view.episode.episode_no;
+    const trackId = anime.trackId;
+    const button = $("[data-online-watched]");
+    button.disabled = true;
+    try {
+      const track = await read(`/tracks/${trackId}`);
+      if(!["wanted", "watching"].includes(track.status) || track.watched_episodes + 1 !== episode) {
+        onTrackUpdated(track);
+        updateWatchedButton();
+        return status("追番记录已更新，请按当前进度选择下一集。");
+      }
+      const updated = await request("PATCH", `/tracks/${trackId}`, {
+        body: {watched_episodes: episode, version: track.version}
+      });
+      onTrackUpdated(updated);
+      updateWatchedButton();
+      status(`已记为看到第 ${episode} 集。`);
+    } catch(error) {
+      status(error.message || "追番进度保存失败", true);
+    } finally {
+      if(button.isConnected) button.disabled = false;
+    }
+  }
+
+  async function refreshBinding() {
+    try {
+      const data = await read(`/online/animes/${anime.id}`, {query: {refresh: 1}, timeout: 40000});
+      if(signal.aborted) return;
+      stopPlayer();
+      applyView(data);
+      status(data.status === "ready" ? "分集已刷新。" : "源站暂时不可用，保留上次结果。");
+    } catch(error) {
+      if(!signal.aborted) status(error.message || "刷新分集失败", true);
+    }
+  }
+
+  async function switchRoad(index) {
+    stopPlayer();
+    try {
+      const data = await read(`/online/animes/${anime.id}`, {query: {road: index}, timeout: 30000});
+      if(signal.aborted) return;
+      view.road = index;
+      view.view = data;
+      view.binding = data.binding;
+      view.roads = data.roads || view.roads;
+      view.episodes = data.episodes || [];
+      view.episode = null;
+      renderBound();
+      $("[data-online-player]").hidden = true;
+      updateWatchedButton();
+      status("");
+    } catch(error) {
+      if(!signal.aborted) status(error.message || "切换线路失败", true);
+    }
+  }
+
+  root.addEventListener("click", async event => {
+    const button = event.target.closest("button, a");
+    if(!button) return;
+    if(button.matches("[data-online-rules-btn]")) {
+      location.hash = "#/settings/online";
+      return;
+    }
+    if(button.matches("[data-online-search]")) return doSearch();
+    if(button.matches("[data-online-play]")) {
+      if(view.player) beginPlay(view.player);
+      return;
+    }
+    if(button.dataset.onlinePick != null) return pick(Number(button.dataset.onlinePick));
+    if(button.dataset.onlineEpisode != null) {
+      return resolveEpisode(view.episodes.find(episode => String(episode.key) === button.dataset.onlineEpisode));
+    }
+    if(button.dataset.onlineRoad != null) return switchRoad(Number(button.dataset.onlineRoad));
+    if(button.matches("[data-online-change]")) {
+      status("搜索并选择新的条目即可换源。");
+      const input = $("[data-online-keyword]");
+      if(input) input.focus();
+      return;
+    }
+    if(button.matches("[data-online-refresh]")) return refreshBinding();
+    if(button.matches("[data-online-retry], [data-online-reparse]")) {
+      return resolveEpisode(view.episode);
+    }
+    if(button.matches("[data-online-manual-toggle]")) {
+      const box = $("[data-online-manual]");
+      box.hidden = !box.hidden;
+      if(!box.hidden) $("[data-online-manual-input]").focus();
+      return;
+    }
+    if(button.matches("[data-online-manual-use]")) {
+      const value = ($("[data-online-manual-input]")?.value || "").trim();
+      if(!value) return status("请先粘贴播放地址", true);
+      return resolveEpisode(view.episode, value);
+    }
+    if(button.matches("[data-online-prev], [data-online-next]")) {
+      const index = episodeIndex();
+      const next = button.matches("[data-online-prev]") ? index - 1 : index + 1;
+      if(index >= 0 && view.episodes[next]) return resolveEpisode(view.episodes[next]);
+      return;
+    }
+    if(button.matches("[data-online-watched]")) return markWatched();
+  }, {signal});
+
+  root.addEventListener("change", event => {
+    if(event.target.matches("[data-online-rule]")) view.ruleId = Number(event.target.value);
+  }, {signal});
+
+  document.addEventListener("visibilitychange", () => {
+    if(document.visibilityState === "hidden") remember(view.player);
+  }, {signal});
+  window.addEventListener("pagehide", () => {
+    if(view.player) {
+      remember(view.player);
+      void savePosition(view.player);
+    }
+  }, {signal});
+
+  (async () => {
+    const ok = await loadRules();
+    if(!ok) return;
+    if(!view.rules.length) {
+      renderShell();
+      root.hidden = false;
+      showEmpty();
+      return;
+    }
+    await loadView();
+  })();
+
+  return () => {
+    stopPlayer();
+    controller.abort();
+  };
+}

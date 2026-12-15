@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>追番助手 · 在线看番原型 v0.1</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%237b6cff'/%3E%3Cpath d='M13 10l10 6-10 6z' fill='white'/%3E%3C/svg%3E">
+<style>
+/* ============ 基础与变量（与 追番助手原型.html 一致） ============ */
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#0d0f17; --bg-2:#11141e; --surface:#161a27; --surface-2:#1c2130; --surface-3:#242b3e;
+  --border:#283047; --border-soft:#1f2638; --text:#eef0f8; --text-2:#a9b1c7; --text-3:#69708c;
+  --primary:#7b6cff; --primary-2:#9d93ff; --primary-dim:rgba(123,108,255,.13);
+  --pink:#ff6b9d; --blue:#5b8def; --green:#34d399; --amber:#fbbf24; --red:#f87171;
+  --r:12px; --r-sm:8px; --nav-h:64px; --shadow:0 14px 44px rgba(0,0,0,.45);
+}
+body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;font-size:14px;line-height:1.6;-webkit-font-smoothing:antialiased}
+img{display:block;max-width:100%}
+button{font-family:inherit;cursor:pointer;border:none;background:none;color:inherit}
+input,select,textarea{font-family:inherit}
+a{color:inherit;text-decoration:none}
+.wrap{max-width:1440px;margin:0 auto;padding:0 32px}
+.hint{color:var(--text-3);font-size:12.5px}
+.link{color:var(--primary-2);font-size:13px;cursor:pointer}
+.link:hover{text-decoration:underline}
+
+/* ============ 控件 ============ */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:38px;padding:0 16px;border-radius:var(--r-sm);font-size:14px;font-weight:600;transition:all .18s;border:1px solid transparent;white-space:nowrap}
+.btn-primary{background:var(--primary);color:#fff}
+.btn-primary:hover{background:var(--primary-2)}
+.btn-ghost{background:var(--surface-2);border-color:var(--border);color:var(--text-2)}
+.btn-ghost:hover{color:var(--text);border-color:var(--primary)}
+.btn-sm{height:30px;padding:0 11px;font-size:12.5px}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.chip{display:inline-flex;align-items:center;height:24px;padding:0 10px;border-radius:20px;font-size:12px;background:var(--surface-3);color:var(--text-2);border:1px solid transparent;cursor:pointer;user-select:none}
+.chip:hover,.chip.on{border-color:var(--primary);color:var(--primary-2);background:var(--primary-dim)}
+.input{width:100%;min-height:40px;background:var(--bg-2);border:1px solid var(--border);border-radius:var(--r-sm);padding:8px 12px;color:var(--text);font-size:14px;outline:none;transition:border .18s}
+.input:focus{border-color:var(--primary)}
+.input::placeholder{color:var(--text-3)}
+.level{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:6px;font-size:11.5px;font-weight:700}
+.level--l2{background:rgba(52,211,153,.14);color:var(--green)}
+.level--l1{background:rgba(251,191,36,.14);color:var(--amber)}
+.level--l3{background:rgba(248,113,113,.14);color:var(--red)}
+.badge-local{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:6px;font-size:11.5px;font-weight:700;background:var(--primary-dim);color:var(--primary-2)}
+
+/* ============ 导航 ============ */
+.nav{position:sticky;top:0;z-index:100;height:var(--nav-h);background:rgba(13,15,23,.86);backdrop-filter:blur(12px);border-bottom:1px solid var(--border-soft)}
+.nav-inner{height:100%;display:flex;align-items:center;gap:30px;max-width:1440px;margin:0 auto;padding:0 32px}
+.logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:18px}
+.logo-mark{width:32px;height:32px;border-radius:9px;background:var(--primary);display:flex;align-items:center;justify-content:center;color:#fff;font-size:15px}
+.nav-links{display:flex;gap:4px;flex:1}
+.nav-link{height:38px;padding:0 16px;display:flex;align-items:center;font-size:14.5px;color:var(--text-2);border-radius:var(--r-sm);font-weight:600}
+.nav-link.active{color:var(--primary-2);position:relative}
+.nav-link.active::after{content:"";position:absolute;bottom:-1px;left:16px;right:16px;height:2px;background:var(--primary);border-radius:2px}
+.nav-user{display:flex;align-items:center;gap:8px;color:var(--text-2);font-size:13px}
+.avatar{width:34px;height:34px;border-radius:50%;background:var(--surface-3);display:flex;align-items:center;justify-content:center;color:var(--primary-2);font-weight:700}
+
+/* ============ 原型切换 ============ */
+.proto-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:18px 0 0}
+.proto-bar__label{color:var(--text-3);font-size:12.5px}
+.proto-tab{height:32px;padding:0 13px;border-radius:20px;background:var(--surface-2);border:1px solid var(--border);color:var(--text-2);font-size:12.5px;font-weight:600}
+.proto-tab.is-active{background:var(--primary-dim);border-color:var(--primary);color:var(--primary-2)}
+.proto-note{margin:10px 0 22px;padding:9px 12px;border:1px dashed var(--border);border-radius:var(--r-sm);color:var(--text-3);font-size:12.5px}
+.proto-note strong{color:var(--text-2)}
+
+/* ============ 详情页 ============ */
+.detail-head{display:flex;gap:24px;margin:4px 0 26px}
+.detail-cover{width:150px;height:210px;object-fit:cover;border-radius:var(--r);border:1px solid var(--border);flex:none}
+.detail-info{min-width:0}
+.detail-info h1{font-size:26px;margin-bottom:6px}
+.detail-meta{color:var(--text-2);font-size:13.5px;margin-bottom:10px}
+.detail-synopsis{color:var(--text-2);max-width:760px;margin-bottom:12px}
+.detail-tags{display:flex;flex-wrap:wrap;gap:7px}
+
+.online-panel{margin-bottom:22px;padding:clamp(14px,3vw,24px);border:1px solid var(--border);border-radius:16px;background:var(--surface);box-shadow:var(--shadow)}
+.online-panel__head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:16px}
+.online-panel__title{font-size:19px;display:flex;align-items:center;gap:9px}
+.online-panel__title::before{content:"";width:4px;height:18px;border-radius:3px;background:var(--primary)}
+.online-panel__sub{color:var(--text-3);font-size:12.5px;margin-top:4px}
+.online-panel__links{display:flex;align-items:center;gap:12px}
+
+.online-toolbar{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.online-field{display:flex;flex-direction:column;gap:5px;font-size:12.5px;color:var(--text-2);min-width:190px}
+.online-field--grow{flex:1 1 260px;min-width:0}
+.online-field select,.online-field input{min-height:38px;font-size:13.5px}
+.online-toolbar__hint{color:var(--text-3);font-size:12px;flex:1 1 200px;text-align:right;padding-bottom:9px}
+.online-search{margin-bottom:14px}
+
+.online-results{border:1px solid var(--border);border-radius:var(--r);overflow:hidden;margin-bottom:16px;background:var(--bg-2)}
+.online-results__head{display:flex;justify-content:space-between;gap:10px;padding:9px 13px;border-bottom:1px solid var(--border);color:var(--text-2);font-size:12.5px;font-weight:600}
+.online-result{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 13px;border-bottom:1px solid var(--border-soft)}
+.online-result:last-child{border-bottom:none}
+.online-result strong{display:block;font-size:13.5px}
+.online-result small{color:var(--text-3);font-size:12px}
+.online-result__pick{display:flex;align-items:center;gap:8px;flex:none}
+.online-result.is-picked{background:var(--primary-dim)}
+
+.online-bound{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 12px;margin-bottom:14px;border-radius:var(--r-sm);background:var(--surface-2);border:1px solid var(--border-soft)}
+.online-bound__text{font-size:13px;color:var(--text-2);min-width:0;overflow-wrap:anywhere}
+.online-bound__text strong{color:var(--text)}
+.online-bound__actions{display:flex;align-items:center;gap:10px;flex:none}
+
+.online-roads{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.road{height:30px;padding:0 12px;border-radius:16px;border:1px solid var(--border);background:var(--surface-2);color:var(--text-2);font-size:12.5px;font-weight:600}
+.road.is-active{background:var(--primary-dim);border-color:var(--primary);color:var(--primary-2)}
+
+.online-episodes{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:8px;margin-bottom:16px}
+.online-episode{position:relative;height:40px;border-radius:var(--r-sm);border:1px solid var(--border);background:var(--surface-2);color:var(--text-2);font-size:13px;font-weight:600;transition:all .15s}
+.online-episode:hover{border-color:var(--primary);color:var(--text)}
+.online-episode.is-current{background:var(--primary);border-color:var(--primary);color:#fff}
+.online-episode.is-done::after{content:"";position:absolute;right:7px;bottom:7px;width:5px;height:5px;border-radius:50%;background:var(--green)}
+.online-episode.is-progress::after{content:"";position:absolute;left:8px;right:8px;bottom:4px;height:2px;border-radius:2px;background:var(--primary-2)}
+
+.online-player{margin-top:4px}
+.online-player__screen{position:relative;width:100%;aspect-ratio:16/9;max-height:70vh;border-radius:var(--r);background:#000;display:flex;align-items:center;justify-content:center;overflow:hidden;border:1px solid var(--border)}
+.online-player__screen::before{content:"";position:absolute;inset:0;background:radial-gradient(circle at 50% 42%,rgba(123,108,255,.22),transparent 55%)}
+.online-player__overlay{position:relative;display:flex;align-items:center;gap:14px;color:#fff;text-align:left}
+.online-player__play{width:54px;height:54px;border-radius:50%;background:rgba(123,108,255,.92);display:flex;align-items:center;justify-content:center;font-size:20px}
+.online-player__overlay strong{display:block;font-size:16px}
+.online-player__overlay small{color:#b9b4d0;font-size:12.5px}
+.online-player__controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0 8px}
+
+.online-fail{margin-top:12px;padding:14px;border:1px solid rgba(248,113,113,.4);border-radius:var(--r);background:rgba(248,113,113,.07)}
+.online-fail strong{color:#fca5a5}
+.online-fail__actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.online-manual{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+
+.online-empty{padding:28px 16px;text-align:center;border:1px dashed var(--border);border-radius:var(--r);color:var(--text-2);margin-bottom:16px}
+.online-empty strong{display:block;margin-bottom:5px;color:var(--text)}
+.online-empty__actions{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin-top:12px}
+
+.state-demo{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:16px;padding-top:14px;border-top:1px solid var(--border-soft)}
+.state-demo__label{color:var(--text-3);font-size:12px}
+
+.local-panel{margin-top:6px;padding:16px 20px;border:1px dashed var(--border);border-radius:var(--r);color:var(--text-3);font-size:12.5px}
+.local-panel strong{color:var(--text-2)}
+
+/* ============ 规则页 ============ */
+.rules-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap;margin:4px 0 18px}
+.rules-head h1{font-size:24px;margin-bottom:5px}
+.rules-summary{display:flex;gap:18px;flex-wrap:wrap;padding:10px 14px;border:1px solid var(--border);border-radius:var(--r-sm);background:var(--surface);margin-bottom:16px;color:var(--text-2);font-size:13px}
+.rules-summary strong{color:var(--text)}
+.rule-list{display:grid;gap:10px}
+.rule-card{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:14px 16px;border:1px solid var(--border);border-radius:var(--r);background:var(--surface)}
+.rule-card__main{flex:1 1 320px;min-width:0}
+.rule-card__name{display:flex;align-items:center;gap:9px;flex-wrap:wrap;font-size:15px}
+.rule-card__meta{display:flex;align-items:center;gap:9px;flex-wrap:wrap;color:var(--text-3);font-size:12.5px;margin-top:4px}
+.rule-card__actions{display:flex;align-items:center;gap:7px;flex:none}
+.switch{position:relative;display:inline-flex;width:40px;height:22px;flex:none}
+.switch input{position:absolute;opacity:0;width:0;height:0}
+.switch span{position:absolute;inset:0;border-radius:20px;background:var(--surface-3);transition:all .18s;cursor:pointer}
+.switch span::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:all .18s}
+.switch input:checked + span{background:var(--primary)}
+.switch input:checked + span::after{transform:translateX(18px)}
+.rules-note{margin-top:18px;padding:14px 16px;border:1px solid var(--border);border-radius:var(--r);background:var(--surface);color:var(--text-2);font-size:12.5px;line-height:1.8}
+.rules-note strong{color:var(--text)}
+
+/* ============ 弹层 ============ */
+.modal[hidden]{display:none}
+.modal{position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;padding:20px}
+.modal__backdrop{position:absolute;inset:0;background:rgba(4,6,12,.72);backdrop-filter:blur(4px)}
+.modal__panel{position:relative;width:min(720px,100%);max-height:88vh;overflow:auto;padding:20px;border:1px solid var(--border);border-radius:16px;background:var(--surface);box-shadow:var(--shadow)}
+.modal__head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}
+.modal__head h2{font-size:18px}
+.modal__close{width:32px;height:32px;border-radius:8px;color:var(--text-2);font-size:16px}
+.modal__close:hover{background:var(--surface-2);color:var(--text)}
+.rule-editor{min-height:190px;margin:12px 0;font-family:Consolas,monospace;font-size:12.5px;line-height:1.55;resize:vertical}
+.modal__row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;color:var(--text-2);font-size:12.5px}
+.import-report{padding:11px 13px;border:1px solid var(--border);border-radius:var(--r-sm);background:var(--bg-2);font-size:12.5px;line-height:1.8;margin-bottom:14px}
+.import-report .ok{color:var(--green);font-weight:700}
+.import-report .bad{color:var(--red);font-weight:700}
+.modal__foot{display:flex;justify-content:flex-end;gap:9px}
+
+/* ============ 响应式 ============ */
+@media (max-width:1100px){
+  .online-episodes{grid-template-columns:repeat(6,minmax(0,1fr))}
+  .detail-cover{width:120px;height:168px}
+}
+@media (max-width:768px){
+  .wrap{padding:0 16px}
+  .nav-inner{padding:0 16px;gap:12px}
+  .nav-links{display:none}
+  .detail-head{gap:14px;margin-bottom:18px}
+  .detail-cover{width:92px;height:130px}
+  .detail-info h1{font-size:20px}
+  .detail-synopsis{display:none}
+  .online-panel{padding:14px;border-radius:14px}
+  .online-toolbar{align-items:stretch}
+  .online-field{flex:1 1 100%;min-width:0}
+  .online-toolbar .btn{flex:1 1 auto}
+  .online-toolbar__hint{text-align:left;padding:0}
+  .online-episodes{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .online-bound{align-items:flex-start}
+  .online-bound__actions{flex-wrap:wrap}
+  .rule-card{align-items:flex-start}
+  .rule-card__actions{flex:1 1 100%;flex-wrap:wrap}
+  .proto-bar{padding-top:12px}
+}
+@media (max-width:420px){
+  .detail-signature{display:none}
+  .online-episode{height:38px}
+  .modal{padding:10px}
+  .modal__panel{padding:14px}
+}
+</style>
+</head>
+<body>
+
+<header class="nav">
+  <div class="nav-inner">
+    <div class="logo"><span class="logo-mark">▶</span>追番助手</div>
+    <nav class="nav-links">
+      <a class="nav-link" href="#">首页</a>
+      <a class="nav-link" href="#">新番</a>
+      <a class="nav-link" href="#">全部番剧</a>
+      <a class="nav-link" href="#">AI 推荐</a>
+      <a class="nav-link" href="#">我的追番</a>
+    </nav>
+    <div class="nav-user"><span class="avatar">G</span>部署者</div>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="proto-bar">
+    <span class="proto-bar__label">在线看番原型 v0.1</span>
+    <button class="proto-tab is-active" data-view="detail" type="button">① 番剧详情 · 在线观看</button>
+    <button class="proto-tab" data-view="rules" type="button">② 看番规则</button>
+  </div>
+  <p class="proto-note"><strong>视觉基准：</strong>沿用《追番助手原型.html》的深色底 + 主色 <code>#7b6cff</code>；本文件只覆盖 M7 在线看番，不重做站点其它页面。原型中的域名、番名与数字均为占位。</p>
+
+  <!-- ================= 详情页在线区块 ================= -->
+  <section id="view-detail">
+    <div class="detail-head">
+      <img class="detail-cover" src="assets/cover-01.jpg" alt="番剧封面">
+      <div class="detail-info">
+        <h1>龙脊之上的剑士</h1>
+        <div class="detail-meta">TV · 2026 · 全 24 集 · 9.2 分 · 放送中</div>
+        <p class="detail-synopsis">在龙脊山脉之上，年轻的剑士与伙伴踏上寻找失落剑冢的旅程。随着巨龙苏醒，古老盟约再次被提起。</p>
+        <div class="detail-tags">
+          <span class="chip">奇幻</span><span class="chip">冒险</span><span class="chip">战斗</span>
+        </div>
+      </div>
+    </div>
+
+    <section class="online-panel" aria-labelledby="onlineTitle">
+      <div class="online-panel__head">
+        <div>
+          <h2 class="online-panel__title" id="onlineTitle">在线观看</h2>
+          <p class="online-panel__sub">导入规则后在站内直接播放；不下载、不落盘。播放不会修改你的追番集数。</p>
+        </div>
+        <div class="online-panel__links">
+          <span class="badge-local">本机自用</span>
+          <a class="link" href="#" data-go-rules>看番规则 →</a>
+        </div>
+      </div>
+
+      <div id="onlineReady">
+        <div class="online-toolbar">
+          <label class="online-field">规则
+            <select class="input" id="ruleSelect">
+              <option>示例规则 · v1.0 · L2 可播放</option>
+              <option>仅检索的站 · v0.9 · L1 需手动直链</option>
+              <option>API 模式规则 · v1.1 · L3 不支持</option>
+            </select>
+          </label>
+          <button class="btn btn-primary" id="searchBtn" type="button">搜索本番</button>
+          <button class="btn btn-ghost" type="button" data-go-rules>规则管理</button>
+          <span class="online-toolbar__hint">同名 / 续作 / 季数请手动选择</span>
+        </div>
+
+        <div class="online-search">
+          <label class="online-field online-field--grow">搜索词
+            <input class="input" id="searchInput" value="龙脊之上的剑士" aria-label="搜索词">
+          </label>
+        </div>
+
+        <div class="online-results">
+          <div class="online-results__head"><span>搜索结果</span><span>最多 30 条</span></div>
+          <div class="online-result">
+            <div><strong>龙脊之上的剑士 第一季</strong><small>example.invalid · 条目页</small></div>
+            <div class="online-result__pick"><button class="btn btn-ghost btn-sm" type="button" data-pick="龙脊之上的剑士 第一季">选择</button></div>
+          </div>
+          <div class="online-result">
+            <div><strong>龙脊之上的剑士 第二季</strong><small>example.invalid · 条目页</small></div>
+            <div class="online-result__pick"><button class="btn btn-ghost btn-sm" type="button" data-pick="龙脊之上的剑士 第二季">选择</button></div>
+          </div>
+        </div>
+
+        <div class="online-bound">
+          <div class="online-bound__text">当前：<strong id="boundRule">示例规则</strong> · <strong id="boundTitle">龙脊之上的剑士 第一季</strong></div>
+          <div class="online-bound__actions">
+            <button class="btn btn-ghost btn-sm" type="button">换源</button>
+            <a class="link" href="#" target="_blank" rel="noopener noreferrer">打开源站 ↗</a>
+          </div>
+        </div>
+
+        <div class="online-roads" role="tablist" aria-label="播放线路">
+          <button class="road is-active" type="button" role="tab" aria-selected="true">线路 1</button>
+          <button class="road" type="button" role="tab" aria-selected="false">线路 2</button>
+          <span class="hint">线路来自规则 chapterRoads</span>
+        </div>
+
+        <div class="online-episodes" aria-label="分集">
+          <button class="online-episode is-done" type="button">1</button>
+          <button class="online-episode is-done" type="button">2</button>
+          <button class="online-episode is-current" type="button">3</button>
+          <button class="online-episode is-progress" type="button">4</button>
+          <button class="online-episode" type="button">5</button>
+          <button class="online-episode" type="button">6</button>
+          <button class="online-episode" type="button">7</button>
+          <button class="online-episode" type="button">8</button>
+          <button class="online-episode" type="button">9</button>
+          <button class="online-episode" type="button">10</button>
+          <button class="online-episode" type="button">11</button>
+          <button class="online-episode" type="button">12</button>
+        </div>
+
+        <div class="online-player">
+          <div class="online-player__screen" role="img" aria-label="视频播放器占位">
+            <div class="online-player__overlay">
+              <span class="online-player__play">▶</span>
+              <div>
+                <strong id="playerLabel">第 3 集</strong>
+                <small id="playerStatus">已解析 · HLS(m3u8) · 来源：规则 videoURL</small>
+              </div>
+            </div>
+          </div>
+          <div class="online-player__controls">
+            <button class="btn btn-ghost btn-sm" type="button">上一集</button>
+            <button class="btn btn-ghost btn-sm" type="button">下一集</button>
+            <button class="btn btn-ghost btn-sm" type="button">重新解析</button>
+            <a class="btn btn-ghost btn-sm" href="#" target="_blank" rel="noopener noreferrer">打开源站</a>
+            <button class="btn btn-primary btn-sm" type="button">记为已看</button>
+          </div>
+          <p class="hint">进度每 5 秒保存；刷新后从上次位置续播。当前集进度：看到 08:12 / 24:00。</p>
+
+          <div class="online-fail" id="failBox" hidden>
+            <strong>未找到播放地址</strong>
+            <p class="hint">该站点可能需要浏览器解析。可重试、手动粘贴 m3u8/mp4 地址，或打开源站查看。</p>
+            <div class="online-fail__actions">
+              <button class="btn btn-primary btn-sm" type="button">重试</button>
+              <button class="btn btn-ghost btn-sm" type="button" id="toggleManual">手动贴直链</button>
+              <a class="btn btn-ghost btn-sm" href="#" target="_blank" rel="noopener noreferrer">打开源站</a>
+            </div>
+            <div class="online-manual" id="manualBox" hidden>
+              <input class="input" style="flex:1 1 320px" placeholder="粘贴 m3u8 / mp4 地址" aria-label="手动直链">
+              <button class="btn btn-primary btn-sm" type="button">使用此地址</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="state-demo">
+          <span class="state-demo__label">状态演示：</span>
+          <button class="chip on" type="button" data-state="normal">正常</button>
+          <button class="chip" type="button" data-state="fail">解析失败 2204</button>
+          <button class="chip" type="button" data-state="empty">未导入规则</button>
+        </div>
+      </div>
+
+      <div class="online-empty" id="onlineEmpty" hidden>
+        <strong>还没有导入看番规则</strong>
+        <p class="hint">仓库不内置任何站点规则。请先在「看番规则」导入一份 Kazumi 格式 JSON。</p>
+        <div class="online-empty__actions">
+          <button class="btn btn-primary btn-sm" type="button" data-go-rules>去导入规则</button>
+          <a class="link" href="#" target="_blank" rel="noopener noreferrer">了解规则格式 ↗</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="local-panel">
+      <strong>观看剧集（本地媒体库）</strong>：已有功能的占位。在线区块固定显示在它上方；两块数据互不影响。
+    </section>
+  </section>
+
+  <!-- ================= 看番规则页 ================= -->
+  <section id="view-rules" hidden>
+    <div class="rules-head">
+      <div>
+        <h1>看番规则</h1>
+        <p class="hint">仅部署者可见。仓库不内置任何站点规则；规则由你导入、启用与维护，失效时请更新或删除。</p>
+      </div>
+      <div>
+        <button class="btn btn-primary" type="button" id="openImport">导入规则</button>
+      </div>
+    </div>
+
+    <div class="rules-summary">
+      <span>共 <strong>3</strong> 条</span>
+      <span>启用 <strong>2</strong> 条</span>
+      <span>不支持 <strong>1</strong> 条</span>
+      <span class="hint">最近测试：示例规则 · 812ms</span>
+    </div>
+
+    <div class="rule-list">
+      <article class="rule-card">
+        <div class="rule-card__main">
+          <div class="rule-card__name">示例规则 <span class="level level--l2">L2 可播放</span></div>
+          <div class="rule-card__meta"><span>v1.0</span><span>example.invalid</span><span>最近测试成功 · 812ms</span></div>
+        </div>
+        <label class="switch" aria-label="启用示例规则"><input type="checkbox" checked><span></span></label>
+        <div class="rule-card__actions">
+          <button class="btn btn-ghost btn-sm" type="button">测试</button>
+          <button class="btn btn-ghost btn-sm" type="button">查看</button>
+          <button class="btn btn-ghost btn-sm" type="button">删除</button>
+        </div>
+      </article>
+
+      <article class="rule-card">
+        <div class="rule-card__main">
+          <div class="rule-card__name">仅检索的站 <span class="level level--l1">L1 需手动直链</span></div>
+          <div class="rule-card__meta"><span>v0.9</span><span>example.invalid</span><span>未测试</span></div>
+        </div>
+        <label class="switch" aria-label="启用仅检索的站"><input type="checkbox" checked><span></span></label>
+        <div class="rule-card__actions">
+          <button class="btn btn-ghost btn-sm" type="button">测试</button>
+          <button class="btn btn-ghost btn-sm" type="button">查看</button>
+          <button class="btn btn-ghost btn-sm" type="button">删除</button>
+        </div>
+      </article>
+
+      <article class="rule-card">
+        <div class="rule-card__main">
+          <div class="rule-card__name">API 模式规则 <span class="level level--l3">L3 不支持</span></div>
+          <div class="rule-card__meta"><span>v1.1</span><span>example.invalid</span><span>searchMode=api，本期不执行</span></div>
+        </div>
+        <label class="switch" aria-label="启用 API 模式规则"><input type="checkbox"><span></span></label>
+        <div class="rule-card__actions">
+          <button class="btn btn-ghost btn-sm" type="button" disabled>测试</button>
+          <button class="btn btn-ghost btn-sm" type="button">查看</button>
+          <button class="btn btn-ghost btn-sm" type="button">删除</button>
+        </div>
+      </article>
+    </div>
+
+    <div class="rules-note">
+      <p><strong>规则从哪来：</strong>自己编写或从你信任的来源获取 Kazumi 规则 JSON，导入后只在本机使用。</p>
+      <p><strong>本期兼容：</strong>Kazumi XPath 模式（搜索 + 分集）；视频地址靠扩展字段 <code>videoURL</code>、整页嗅探或手动直链三层兜底。API 模式与需要 WebView 的站点本期不支持。</p>
+      <p><strong>合规提示：</strong>仅用于个人学习与自用；不要导入或传播侵权内容；不要将本站公开部署为在线影视站。</p>
+    </div>
+  </section>
+</main>
+
+<!-- ================= 导入弹层 ================= -->
+<div class="modal" id="importModal" hidden>
+  <div class="modal__backdrop" data-close-import></div>
+  <div class="modal__panel" role="dialog" aria-modal="true" aria-labelledby="importTitle">
+    <div class="modal__head">
+      <h2 id="importTitle">导入规则</h2>
+      <button class="modal__close" type="button" data-close-import aria-label="关闭">✕</button>
+    </div>
+    <p class="hint">粘贴 Kazumi 规则 JSON（单条或数组），或上传 <code>.json</code> 文件。单条 ≤ 256 KB；仓库不内置任何站点规则。</p>
+    <textarea class="input rule-editor" id="ruleJson" aria-label="规则 JSON" placeholder="在此粘贴 Kazumi 规则 JSON（单条或数组）"></textarea>
+    <div class="modal__row">
+      <input type="file" accept=".json,application/json" aria-label="选择规则文件">
+      <span class="hint">也可以直接粘贴</span>
+    </div>
+    <div class="import-report" id="importReport">
+      <div><span class="ok">成功</span> 1 条（标记 L2）</div>
+      <div><span class="bad">失败</span> 1 条：第 2 条 <code>searchURL</code> 必须包含 <code>@keyword</code></div>
+    </div>
+    <div class="modal__foot">
+      <button class="btn btn-ghost" type="button" data-close-import>取消</button>
+      <button class="btn btn-primary" type="button" id="doImport">校验并导入</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const views = {detail: document.getElementById("view-detail"), rules: document.getElementById("view-rules")};
+const tabs = [...document.querySelectorAll(".proto-tab")];
+
+function showView(name) {
+  Object.entries(views).forEach(([key, el]) => { el.hidden = key !== name; });
+  tabs.forEach(tab => tab.classList.toggle("is-active", tab.dataset.view === name));
+  window.scrollTo(0, 0);
+}
+
+tabs.forEach(tab => tab.addEventListener("click", () => showView(tab.dataset.view)));
+document.querySelectorAll("[data-go-rules]").forEach(el => el.addEventListener("click", event => {
+  event.preventDefault();
+  showView("rules");
+  document.getElementById("openImport").focus();
+}));
+
+// 搜索结果选择
+document.querySelectorAll("[data-pick]").forEach(button => button.addEventListener("click", () => {
+  document.querySelectorAll(".online-result").forEach(row => row.classList.remove("is-picked"));
+  const row = button.closest(".online-result");
+  row.classList.add("is-picked");
+  document.getElementById("boundTitle").textContent = button.dataset.pick;
+  document.getElementById("playerStatus").textContent = "已绑定 · 分集已加载";
+  document.getElementById("playerLabel").textContent = "第 1 集";
+}));
+
+// 线路切换
+document.querySelectorAll(".road").forEach(road => road.addEventListener("click", () => {
+  document.querySelectorAll(".road").forEach(item => {
+    item.classList.toggle("is-active", item === road);
+    item.setAttribute("aria-selected", String(item === road));
+  });
+}));
+
+// 分集切换
+document.querySelectorAll(".online-episode").forEach(button => button.addEventListener("click", () => {
+  document.querySelectorAll(".online-episode").forEach(item => item.classList.remove("is-current"));
+  button.classList.add("is-current");
+  document.getElementById("playerLabel").textContent = "第 " + button.textContent.trim() + " 集";
+  document.getElementById("playerStatus").textContent = "已解析 · HLS(m3u8) · 来源：规则 videoURL";
+}));
+
+// 状态演示
+const failBox = document.getElementById("failBox");
+const ready = document.getElementById("onlineReady");
+const empty = document.getElementById("onlineEmpty");
+document.querySelectorAll("[data-state]").forEach(chip => chip.addEventListener("click", () => {
+  const state = chip.dataset.state;
+  document.querySelectorAll("[data-state]").forEach(item => item.classList.toggle("on", item === chip));
+  ready.hidden = state === "empty";
+  empty.hidden = state !== "empty";
+  if (state === "normal") failBox.hidden = true;
+}));
+
+// 手动直链
+document.getElementById("toggleManual").addEventListener("click", () => {
+  const box = document.getElementById("manualBox");
+  box.hidden = !box.hidden;
+});
+
+// 导入弹层
+const modal = document.getElementById("importModal");
+document.getElementById("openImport").addEventListener("click", () => {
+  modal.hidden = false;
+  document.getElementById("ruleJson").focus();
+});
+document.querySelectorAll("[data-close-import]").forEach(el => el.addEventListener("click", () => {
+  modal.hidden = true;
+}));
+document.addEventListener("keydown", event => {
+  if (event.key === "Escape") modal.hidden = true;
+});
+document.getElementById("doImport").addEventListener("click", () => {
+  const text = document.getElementById("ruleJson").value.trim();
+  const report = document.getElementById("importReport");
+  if (!text) {
+    report.innerHTML = '<div><span class="bad">失败</span> 请先粘贴规则 JSON 或选择 .json 文件</div>';
+    return;
+  }
+  try {
+    const parsed = JSON.parse(text);
+    const rules = Array.isArray(parsed) ? parsed : [parsed];
+    report.innerHTML = `<div><span class="ok">校验通过</span> 共 ${rules.length} 条，确认后将写入规则列表</div>`;
+  } catch (error) {
+    report.innerHTML = `<div><span class="bad">失败</span> JSON 不合法：${String(error.message).replace(/</g, "&lt;")}</div>`;
+  }
+});
+</script>
+</body>
+</html>

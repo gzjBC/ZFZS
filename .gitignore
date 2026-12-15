@@ -57,6 +57,7 @@ desktop.ini
 # ===== 会话临时目录（本机 agent 运行时产生） =====
 .agents/
 .tmp/
+.playwright-cli/
 
 # ===== 构建 / 导出产物 =====
 *.log
@@ -79,3 +80,6 @@ backend/static/thumbs/
 *.db-wal
 *.db-shm
 *.db-journal
+
+# ===== 上游参考源码（Kazumi 等，1.5GB，跨设备各自拉取） =====
+backend/参考/

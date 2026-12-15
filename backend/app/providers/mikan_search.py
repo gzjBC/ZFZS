@@ -1,7 +1,7 @@
 """从蜜柑公开搜索页读取候选及可核验的作品标识。"""
 
 import re
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import dataclass, replace
 from html.parser import HTMLParser
 
@@ -108,11 +108,17 @@ def _with_bangumi_id(candidate: Candidate) -> Candidate:
     return replace(candidate, bangumi_id=match[1]) if match else candidate
 
 
-def verify_candidates(candidates: list[Candidate]) -> list[Candidate]:
-    if not candidates:
+def verify_candidates(candidates: list[Candidate], timeout: float) -> list[Candidate]:
+    """在剩余时间内核验全组候选。超时交由用户从原始列表中选择。"""
+    if not candidates or timeout <= 0:
         return []
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        return list(pool.map(_with_bangumi_id, candidates))
+    pool = ThreadPoolExecutor(max_workers=4)
+    try:
+        futures = [pool.submit(_with_bangumi_id, row) for row in candidates]
+        _, pending = wait(futures, timeout=timeout)
+        return [] if pending else [future.result() for future in futures]
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
 
 
 def feed_title(mikan_id: int) -> str:

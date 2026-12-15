@@ -147,12 +147,13 @@ def test_restore_from_dropped_with_zero_episodes_is_wanted(db, user_a, anime):
     assert restored["watched_episodes"] == 0
 
 
-def test_illegal_transition_wanted_to_completed(db, user_a, anime):
+def test_mark_wanted_as_completed(db, user_a, anime):
     track = add(db, user_a, anime)
-    error = expect_code(
-        1003, lambda: patch(db, user_a, track["id"], version=track["version"], status="completed")
-    )
-    assert error.http_status == 200
+    done = patch(db, user_a, track["id"], version=track["version"], status="completed")
+    assert done["status"] == "completed"
+    assert done["watched_episodes"] == anime.total_episodes
+    assert done["started_at"] and done["finished_at"] and done["finished_quarter"]
+    assert done["version"] > track["version"]
 
 
 def test_illegal_transition_completed_to_dropped(db, user_a, anime):

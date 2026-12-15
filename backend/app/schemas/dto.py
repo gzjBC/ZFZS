@@ -194,6 +194,7 @@ def home_track_dto(track: UserTrack, anime: Anime) -> dict[str, Any]:
         "next_episode": next_episode,
         "current_episodes": anime.current_episodes,
         "status": anime.status,
+        "track_status": track.status,
         "broadcast_weekday": anime.broadcast_weekday,
         "broadcast_time": anime.broadcast_time,
         "episode_updated_at": anime.last_episode_change_at,

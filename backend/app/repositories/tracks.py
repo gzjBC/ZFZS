@@ -5,11 +5,12 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Sequence
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from app.core.timeutil import local_today, now_iso, quarter_label, quarter_of_date
 from app.models.entities import Anime, TrackLog, UserTrack
+from app.repositories.animes import title_filter
 
 STATUS_WANTED = "wanted"
 STATUS_WATCHING = "watching"
@@ -54,7 +55,7 @@ def list_tracks(
         stmt = stmt.where(UserTrack.status.in_([STATUS_WANTED, STATUS_WATCHING]))
 
     if q:
-        stmt = stmt.where(Anime.title_norm.like(f"%{q.strip().lower()}%"))
+        stmt = stmt.where(title_filter(q))
 
     total = int(db.scalar(select(func.count()).select_from(stmt.subquery())) or 0)
 
@@ -136,6 +137,27 @@ def completed_rows(db: Session, user_id: int, year: int | None = None) -> list[t
         UserTrack.finished_at.is_(None),
         UserTrack.finished_at.desc(),
         UserTrack.id.desc(),
+    )
+    return [(row[0], row[1]) for row in db.execute(stmt).all()]
+
+
+def home_continue_with_anime(
+    db: Session, user_id: int, limit: int = 6
+) -> list[tuple[UserTrack, Anime]]:
+    """首页「继续追番」取数：在看排在前，想看接着排在后，共用 limit 条。"""
+    stmt = (
+        select(UserTrack, Anime)
+        .join(Anime, Anime.id == UserTrack.anime_id)
+        .where(
+            UserTrack.user_id == user_id,
+            UserTrack.status.in_((STATUS_WATCHING, STATUS_WANTED)),
+        )
+        .order_by(
+            case((UserTrack.status == STATUS_WATCHING, 0), else_=1),
+            UserTrack.updated_at.desc(),
+            UserTrack.id.desc(),
+        )
+        .limit(limit)
     )
     return [(row[0], row[1]) for row in db.execute(stmt).all()]
 

@@ -85,9 +85,11 @@ def test_migration_matches_schema_sql():
         # 基线随 schema 演进更新：0002_media 加入 media_sources / media_episodes /
         # media_progress 三张表（12→15 表、20→23 索引）；0003_user_ai 加入
         # user_ai_configs（15→16 表，不带新索引）；0004_auth_sessions 加入
-        # auth_sessions 与会话索引（16→17 表、23→24 索引）。加表/加索引时这里要跟着改，
-        # 否则说明 schema.sql 与迁移被别人单边改动了。
-        assert len(t1) == 17 and len(i1) == 24, f"基线应为 17 表 / 24 索引，实际 {len(t1)} / {len(i1)}"
+        # auth_sessions 与会话索引（16→17 表、23→24 索引）；0005 补
+        # animes.broadcast_time（不加表/索引）；0006_online 加入
+        # online_rules / online_bindings / online_progress（17→20 表、24→29 索引）。
+        # 加表/加索引时这里要跟着改，否则说明 schema.sql 与迁移被别人单边改动了。
+        assert len(t1) == 20 and len(i1) == 29, f"基线应为 20 表 / 29 索引，实际 {len(t1)} / {len(i1)}"
     finally:
         import shutil
 

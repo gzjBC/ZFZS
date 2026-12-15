@@ -6,7 +6,9 @@ version 乐观锁 409、集数上限 1005、非法迁移 1003。
 
 from __future__ import annotations
 
-from conftest import Client, new_user, unique
+from urllib.parse import urlencode
+
+from conftest import Client, create_anime, new_user, unique
 
 
 # ---------------------------------------------------------------- 番剧库
@@ -87,6 +89,127 @@ def test_list_animes_and_query(client: Client, seeded):
     client.ok("GET", "/api/v1/animes?sort=score")
     client.err("GET", "/api/v1/animes?status=bogus", code=1001)
     client.err("GET", "/api/v1/animes?sort=bogus", code=1001)
+
+
+def test_title_search_variants_across_catalog_and_tracks(user):
+    client, _ = user
+    first = create_anime({"title": "3月的狮子", "title_orig": "3月のライオン", "status": "completed"})
+    second = create_anime({"title": "3月的狮子 第二季", "status": "completed"})
+    for anime_id in (first, second):
+        client.ok("POST", "/api/v1/tracks", json={"anime_id": anime_id, "status": "wanted"})
+
+    for query, expected in [
+        ("三月的狮子", {first, second}),
+        ("三月狮子", {first, second}),
+        ("三月的狮子2", {second}),
+        ("三月狮子02", {second}),
+        ("三月的狮子3", set()),
+        ("sanyuedeshizi", {first, second}),
+        ("3yuedeshizi", {first, second}),
+        ("sanyue 狮子", {first, second}),
+        ("sanyuedeshizi2", {second}),
+        ("sanyue 狮子 S02", {second}),
+        ("sydsz 第二季", {second}),
+        ("狮子 第二季", {second}),
+        ("狮子　３月", {first, second}),
+        ("三月のライオン", {first}),
+        ("《３月的狮子》Ｓ０２", {second}),
+        ("狮子 Season 2", {second}),
+        ("狮子 第三季", set()),
+        ("%_", set()),
+    ]:
+        for path in ("/api/v1/animes?sort=hot&", "/api/v1/animes?", "/api/v1/tracks?"):
+            data = client.ok("GET", path + urlencode({"q": query}))
+            assert data["total"] == len(expected), (path, query)
+            assert {row.get("anime", row)["id"] for row in data["items"]} == expected
+
+
+def test_search_series_part_alias_and_number_boundary(user):
+    """「系列 + 部数」要能穿透独立部名；纯数字关键词按完整数字比对。"""
+    client, _ = user
+    sbr = create_anime({
+        "title": "飙马野郎 JOJO的奇妙冒险 第一赛段",
+        "title_orig": "スティール・ボール・ラン ジョジョの奇妙な冒険 1st STAGE",
+        "status": "completed",
+    })
+    stone = create_anime({
+        "title": "JOJO的奇妙冒险 石之海",
+        "title_orig": "ジョジョの奇妙な冒険 ストーンオーシャン",
+        "status": "completed",
+    })
+    title86 = create_anime({"title": "86-不存在的战区-", "title_orig": "86 -エイティシックス-", "status": "completed"})
+    other_number = create_anime({"title": "1868", "title_orig": "1868", "status": "completed"})
+
+    for query, must_have, must_not in [
+        ("jojo7", {sbr}, set()),       # 第 7 部标题里没有数字 7，靠别名表命中
+        ("jojo 7", {sbr}, set()),
+        ("JOJO第七部", {sbr}, set()),
+        ("jojo6", {stone}, {sbr}),     # 石之海 = 第 6 部
+        ("86", {title86}, {other_number}),
+        ("８６", {title86}, {other_number}),
+    ]:
+        data = client.ok("GET", "/api/v1/animes?" + urlencode({"q": query}))
+        got = {row["id"] for row in data["items"]}
+        assert must_have <= got, (query, must_have - got)
+        assert not (got & must_not), (query, got & must_not)
+
+    # 未收录的第 8 部：宁可返回空，也不能把第 1 部和第 6 部塞进来
+    got8 = {row["id"] for row in client.ok("GET", "/api/v1/animes?" + urlencode({"q": "jojo8"}))["items"]}
+    assert not (got8 & {sbr, stone})
+    assert client.ok("GET", "/api/v1/animes?" + urlencode({"q": "1868"}))["total"] >= 1
+
+
+def test_search_pinyin(user):
+    """拼音全拼 / 首字母 / 拼音带季数都能命中，且首字母只在标题开头生效。
+
+    测试库是整个会话共用的，别的用例也会建番，所以只断言「必须命中」和「必须不命中」。
+    """
+    client, _ = user
+    chainsaw = create_anime({"title": "电锯人", "status": "completed"})
+    chainsaw2 = create_anime({"title": "电锯人 第二季", "status": "completed"})
+    frieren = create_anime({"title": "葬送的芙莉莲", "status": "completed"})
+    # 这个标题首字母串中间恰好有 d-j-r，旧做法（首字母子串匹配）会误命中
+    noise = create_anime({"title": "前哨基地，今日无战事", "status": "completed"})
+
+    for query, must_have, must_not in [
+        ("dianjuren", {chainsaw, chainsaw2}, {noise}),
+        ("dian ju ren", {chainsaw, chainsaw2}, {noise}),
+        ("djr", {chainsaw, chainsaw2}, {noise}),
+        ("juren", {chainsaw, chainsaw2}, {noise}),
+        ("uren", set(), {chainsaw, chainsaw2, noise}),
+        ("dianjuren2", {chainsaw2}, {chainsaw, noise}),
+        ("zsdfll", {frieren}, {chainsaw, noise}),
+        ("zangsongdefulilian", {frieren}, {chainsaw, noise}),
+        ("jjdjr", set(), {chainsaw, chainsaw2, noise}),
+        ("buzhun", set(), {noise, chainsaw, frieren}),
+    ]:
+        data = client.ok("GET", "/api/v1/animes?" + urlencode({"q": query}))
+        got = {row["id"] for row in data["items"]}
+        assert must_have <= got, (query, must_have - got)
+        assert not (got & must_not), (query, got & must_not)
+
+
+def test_search_translation_variants(user):
+    """译名不同也算同一部番：搜「电锯人」要能带出《链锯人》。"""
+    client, _ = user
+    chainsaw = create_anime({"title": "电锯人", "title_orig": "チェンソーマン", "status": "completed"})
+    chainsaw_movie = create_anime({"title": "剧场版 链锯人 蕾塞篇", "status": "completed"})
+    op = create_anime({"title": "航海王", "title_orig": "ONE PIECE", "status": "completed"})
+    unrelated = create_anime({"title": "前哨基地，今日无战事", "status": "completed"})
+
+    for query, must_have in [
+        ("电锯人", {chainsaw, chainsaw_movie}),
+        ("链锯人", {chainsaw, chainsaw_movie}),
+        ("剧场版 电锯人", {chainsaw_movie}),
+        ("剧场版 dianjuren", {chainsaw_movie}),
+        ("dianjuren 蕾塞", {chainsaw_movie}),
+        ("海贼王", {op}),
+        ("航海王", {op}),
+    ]:
+        data = client.ok("GET", "/api/v1/animes?" + urlencode({"q": query}))
+        got = {row["id"] for row in data["items"]}
+        assert must_have <= got, (query, must_have - got)
+        assert unrelated not in got, query
 
 
 def test_anime_detail(client: Client, seeded):
@@ -173,7 +296,7 @@ def test_track_state_machine(user, seeded):
     t = c.ok("POST", "/api/v1/tracks", json={"anime_id": seeded[0], "status": "wanted"})
     tid, version = t["id"], t["version"]
 
-    c.err("PATCH", f"/api/v1/tracks/{tid}", code=1003, json={"version": version, "status": "completed"})
+    c.err("PATCH", f"/api/v1/tracks/{tid}", code=1001, json={"version": version, "status": "bogus"})
     # wanted → watching 自动补 1 集并写 started_at
     up = c.ok("PATCH", f"/api/v1/tracks/{tid}", json={"version": version, "status": "watching"})
     assert up["watched_episodes"] == 1 and up["started_at"]
@@ -209,12 +332,31 @@ def test_track_state_machine(user, seeded):
     assert revived["watched_episodes"] == 0 and revived["dropped_at"] is None
     version = revived["version"]
 
-    # dropped ↔ wanted ↔ watching 均可，但 wanted → dropped 合法、completed → dropped 非法
-    c.err("PATCH", f"/api/v1/tracks/{tid}", code=1003, json={"version": version, "status": "completed"})
+    # completed → wanted 非法（必须经「撤销看完」先回到在看）
+    done = c.ok("PATCH", f"/api/v1/tracks/{tid}", json={"version": version, "status": "completed"})
+    tid_done_version = done["version"]
+    c.err("PATCH", f"/api/v1/tracks/{tid}", code=1003, json={"version": tid_done_version, "status": "wanted"})
+    back = c.ok(
+        "PATCH", f"/api/v1/tracks/{tid}", json={"version": tid_done_version, "status": "watching", "watched_episodes": 1}
+    )
+    version = back["version"]
 
     # 同态重复幂等
     same = c.ok("PATCH", f"/api/v1/tracks/{tid}", json={"version": version, "status": "wanted"})
     assert same["status"] == "wanted"
+
+
+def test_track_wanted_to_completed_direct(user, seeded):
+    """「想看」可一步标记「看完」（剧场版 / 补记已看过），并补齐开始与完成时间。"""
+    c, _u = user
+    t = c.ok("POST", "/api/v1/tracks", json={"anime_id": seeded[0], "status": "wanted"})
+    assert t["watched_episodes"] == 0 and t["started_at"] is None
+
+    done = c.ok("PATCH", f"/api/v1/tracks/{t['id']}", json={"version": t["version"], "status": "completed"})
+    assert done["status"] == "completed"
+    assert done["watched_episodes"] == 12, "总集数已知时置满"
+    assert done["started_at"] and done["finished_at"] and done["finished_quarter"]
+    assert done["dropped_at"] is None
 
 
 def test_track_version_conflict(user, seeded):

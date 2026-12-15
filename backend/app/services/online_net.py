@@ -1,0 +1,182 @@
+"""在线看番上游访问：SSRF 校验、受限抓取与编码识别。"""
+
+from __future__ import annotations
+
+import ipaddress
+import re
+import socket
+from dataclasses import dataclass
+from urllib.parse import urljoin, urlsplit
+
+import httpx
+
+from app.core.config import settings
+
+DEFAULT_UA = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+)
+_ALLOWED_PORTS = {80, 443}
+_REDIRECTS = {301, 302, 303, 307, 308}
+# is_global 未覆盖的共享/特殊网段，显式拒绝。
+_BLOCKED_NETWORKS = (
+    ipaddress.ip_network("100.64.0.0/10"),
+    ipaddress.ip_network("192.0.0.0/24"),
+    ipaddress.ip_network("198.18.0.0/15"),
+)
+_META_CHARSET = re.compile(rb'<meta[^>]+charset=["\']?\s*([\w-]+)', re.I)
+_HEADER_CHARSET = re.compile(r"charset=([\w-]+)", re.I)
+
+
+class UnsafeURL(ValueError):
+    """URL 不满足协议 / 端口 / 公网地址要求。"""
+
+
+class UpstreamError(Exception):
+    """上游请求失败；status=0 表示超时或连接失败。"""
+
+    def __init__(self, message: str, *, status: int = 0, timeout: bool = False) -> None:
+        self.status = status
+        self.timeout = timeout
+        super().__init__(message)
+
+
+@dataclass(slots=True)
+class FetchResult:
+    status: int
+    headers: dict[str, str]
+    content: bytes
+    url: str
+
+
+def validate_url(url: str) -> str:
+    """只允许 http/https、80/443、解析结果全部为公网地址。"""
+    try:
+        parts = urlsplit(url)
+    except ValueError as exc:
+        raise UnsafeURL("地址格式不合法") from exc
+    if parts.scheme not in ("http", "https"):
+        raise UnsafeURL("只支持 http/https 地址")
+    if not parts.hostname or parts.username or parts.password:
+        raise UnsafeURL("地址缺少主机或包含用户信息")
+    port = parts.port or (443 if parts.scheme == "https" else 80)
+    if port not in _ALLOWED_PORTS:
+        raise UnsafeURL("只允许 80/443 端口")
+    try:
+        infos = socket.getaddrinfo(parts.hostname, port, type=socket.SOCK_STREAM)
+    except (socket.gaierror, OSError) as exc:
+        raise UnsafeURL("域名无法解析") from exc
+    for info in infos:
+        ip = ipaddress.ip_address(info[4][0])
+        if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
+            ip = ip.ipv4_mapped
+        if not ip.is_global or any(ip in network for network in _BLOCKED_NETWORKS):
+            raise UnsafeURL("只允许公网地址")
+    return url
+
+
+def fetch(
+    url: str,
+    *,
+    method: str = "GET",
+    headers: dict[str, str] | None = None,
+    data: dict[str, str] | None = None,
+    json_body: object | None = None,
+    timeout: float | None = None,
+    max_bytes: int = 2_000_000,
+    follow: int = 3,
+    truncate: bool = False,
+) -> FetchResult:
+    """带 SSRF 校验的同步抓取；重定向逐跳重新校验，响应体有上限。
+
+    ``json_body`` 用于 JSON POST（部分播放器解析接口只收 JSON），与 ``data`` 互斥。
+    ``truncate`` 为真时超限就截断返回（探活用），否则按错误处理。
+    """
+    deadline = timeout if timeout is not None else settings.online_timeout
+    current = url
+    try:
+        with httpx.Client(timeout=deadline, follow_redirects=False) as client:
+            for hop in range(follow + 1):
+                validate_url(current)
+                with client.stream(
+                    method, current, headers=headers, data=data, json=json_body
+                ) as response:
+                    if response.status_code in _REDIRECTS:
+                        location = response.headers.get("location")
+                        if not location or hop == follow:
+                            raise UpstreamError("重定向次数过多", status=response.status_code)
+                        current = urljoin(str(response.url), location)
+                        continue
+                    content = bytearray()
+                    for chunk in response.iter_bytes():
+                        content.extend(chunk)
+                        if len(content) > max_bytes:
+                            if truncate:
+                                del content[max_bytes:]
+                                break
+                            raise UpstreamError("响应体超出限制", status=response.status_code)
+                    return FetchResult(
+                        response.status_code,
+                        {key.lower(): value for key, value in response.headers.items()},
+                        bytes(content),
+                        str(response.url),
+                    )
+    except httpx.TimeoutException as exc:
+        raise UpstreamError("上游响应超时", timeout=True) from exc
+    except httpx.HTTPError as exc:
+        raise UpstreamError(f"上游请求失败：{exc}") from exc
+    raise UpstreamError("重定向次数过多")
+
+
+def decode_bytes(content: bytes) -> str:
+    """无响应头时按 meta 判断编码；UTF-8 失败回退 GB18030。"""
+    candidates: list[str] = []
+    meta = _META_CHARSET.search(content[:4096])
+    if meta:
+        candidates.append(meta.group(1).decode("ascii", errors="ignore"))
+    for charset in candidates:
+        try:
+            return content.decode(charset)
+        except (LookupError, UnicodeDecodeError):
+            continue
+    try:
+        return content.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return content.decode("gb18030", errors="replace")
+
+
+def decode_text(result: FetchResult) -> str:
+    """按响应头 / meta 判断编码；UTF-8 失败回退 GB18030。"""
+    content = result.content
+    candidates: list[str] = []
+    header_type = result.headers.get("content-type", "")
+    match = _HEADER_CHARSET.search(header_type)
+    if match:
+        candidates.append(match.group(1))
+    meta = _META_CHARSET.search(content[:4096])
+    if meta:
+        candidates.append(meta.group(1).decode("ascii", errors="ignore"))
+    for charset in candidates:
+        try:
+            return content.decode(charset)
+        except (LookupError, UnicodeDecodeError):
+            continue
+    try:
+        return content.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return content.decode("gb18030", errors="replace")
+
+
+def default_headers(rule: dict) -> dict[str, str]:
+    user_agent = str(rule.get("userAgent") or "").strip() or DEFAULT_UA
+    referer = str(rule.get("referer") or "").strip() or str(rule.get("baseURL") or "")
+    return {
+        "User-Agent": user_agent,
+        "Referer": referer,
+        "Accept": "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8",
+        "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.6",
+    }
+
+
+def is_hls_url(url: str) -> bool:
+    return urlsplit(url).path.lower().endswith(".m3u8")

@@ -16,6 +16,7 @@ from app.models.entities import (
     UserTrack,
     WeeklyHotSnapshot,
 )
+from app.models.online import OnlineBinding, OnlineProgress, OnlineRule
 
 __all__ = [
     "ALL_MODELS",
@@ -25,6 +26,9 @@ __all__ = [
     "AnimeTag",
     "Base",
     "Notification",
+    "OnlineBinding",
+    "OnlineProgress",
+    "OnlineRule",
     "SyncJob",
     "Tag",
     "TrackLog",

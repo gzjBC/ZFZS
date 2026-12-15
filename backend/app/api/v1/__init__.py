@@ -4,7 +4,20 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from app.api.v1 import ai, animes, auth, calendar, home, internal, me, media, notifications, system, tracks
+from app.api.v1 import (
+    ai,
+    animes,
+    auth,
+    calendar,
+    home,
+    internal,
+    me,
+    media,
+    notifications,
+    online,
+    system,
+    tracks,
+)
 
 api_router = APIRouter()
 
@@ -20,5 +33,6 @@ api_router.include_router(ai.router, tags=["AI 能力"])
 api_router.include_router(system.router, tags=["系统"])
 api_router.include_router(internal.router, tags=["内部接口"])
 api_router.include_router(media.router, tags=["项目内看番"])
+api_router.include_router(online.router, tags=["在线看番"])
 
 __all__ = ["api_router"]

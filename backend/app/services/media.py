@@ -6,6 +6,7 @@ import json
 import os
 from datetime import timedelta
 from pathlib import Path, PurePosixPath
+from time import monotonic
 from xml.etree.ElementTree import ParseError
 
 import httpx
@@ -113,6 +114,7 @@ def discover_source(db: Session, user_id: int, anime_id: int) -> dict:
     bangumi_id = animes.bangumi_id(db, anime_id)
     air_month = (anime.broadcast_start_date or "")[:7].replace("-", "")
     db.commit()
+    deadline = monotonic() + 25
     try:
         rows = mikan_search.search(titles)
     except httpx.HTTPError:
@@ -123,7 +125,7 @@ def discover_source(db: Session, user_id: int, anime_id: int) -> dict:
     names = {normalize(name) for name in titles} - {""}
     exact = [row for row in rows if normalize(row.title) in names]
     ordered = sorted(rows, key=lambda row: max(similarity(name, row.title) for name in titles), reverse=True)
-    verified = mikan_search.verify_candidates(ordered[:5])
+    verified = mikan_search.verify_candidates(ordered, deadline - monotonic())
     linked = [row for row in verified if bangumi_id and row.bangumi_id == bangumi_id]
     selected = linked[0] if len(linked) == 1 else None
     if not linked and len(exact) == 1 and air_month:
@@ -152,7 +154,7 @@ def discover_source(db: Session, user_id: int, anime_id: int) -> dict:
         "status": "choose",
         "candidates": [
             {"mikan_id": row.mikan_id, "title": row.title, "page_url": mikan.page_url(row.mikan_id)}
-            for row in verified
+            for row in ordered
         ],
     }
 
@@ -178,9 +180,14 @@ def resources(db: Session, user_id: int, anime_id: int) -> dict:
     status = "unavailable"
     if source.fetched_at:
         status = "ready" if source.fetched_at == source.attempted_at else "stale"
+    items = json.loads(source.releases_json or "[]")
+    for item in items:
+        # 旧缓存也使用当前合集规则，包括蜜柑暂时不可用的情况。
+        if not item["collection"] and identify(item["title"])[1]:
+            item.update(episode_no=None, collection=True)
     return {
         "status": status,
-        "items": json.loads(source.releases_json or "[]"),
+        "items": items,
         "page_url": mikan.page_url(source.mikan_id),
         "rss_url": mikan.feed_url(source.mikan_id),
         "search_url": mikan.search_url(anime.title),

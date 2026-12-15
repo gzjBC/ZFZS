@@ -5,10 +5,8 @@ from __future__ import annotations
 import pytest
 
 from app.core.errors import AppError
-from app.schemas.requests import AiSearchIn, AiSummaryIn
-from app.schemas.requests import AnimeUpsertIn, SyncRunIn
-from app.services import ai_client
-from app.services import catalog
+from app.schemas.requests import AiSummaryIn, AnimeUpsertIn, SyncRunIn
+from app.services import ai_client, catalog
 from app.services import sync as sync_service
 
 EXPECTED = {
@@ -55,6 +53,27 @@ EXPECTED = {
     ("GET", "/api/v1/media/episodes/{episode_id}/video"),
     ("GET", "/api/v1/media/episodes/{episode_id}/subtitle"),
     ("PUT", "/api/v1/media/episodes/{episode_id}/progress"),
+    # 双凭证与用户模型配置（v1.4 / v1.3 已实现，补登记）
+    ("POST", "/api/v1/auth/refresh"),
+    ("GET", "/api/v1/auth/session"),
+    ("POST", "/api/v1/auth/logout-all"),
+    ("GET", "/api/v1/me/ai-config"),
+    ("PUT", "/api/v1/me/ai-config"),
+    ("POST", "/api/v1/me/ai-config/test"),
+    # 在线看番 M7（REQ-MEDIA-02）
+    ("GET", "/api/v1/online/rules"),
+    ("GET", "/api/v1/online/rules/{rule_id}"),
+    ("POST", "/api/v1/online/rules/import"),
+    ("PATCH", "/api/v1/online/rules/{rule_id}"),
+    ("DELETE", "/api/v1/online/rules/{rule_id}"),
+    ("POST", "/api/v1/online/rules/{rule_id}/test"),
+    ("POST", "/api/v1/online/rules/{rule_id}/search"),
+    ("PUT", "/api/v1/online/animes/{anime_id}/binding"),
+    ("DELETE", "/api/v1/online/animes/{anime_id}/binding"),
+    ("GET", "/api/v1/online/animes/{anime_id}"),
+    ("POST", "/api/v1/online/animes/{anime_id}/episodes/{episode_key}/resolve"),
+    ("PUT", "/api/v1/online/animes/{anime_id}/episodes/{episode_key}/progress"),
+    ("GET", "/api/v1/online/play/{token}"),
 }
 
 

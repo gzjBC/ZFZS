@@ -54,10 +54,10 @@ def _hero(db: Session, user: User | None) -> dict | None:
 def _continue_watching(db: Session, user: User | None) -> dict:
     if user is None:
         return {"mode": "login_prompt"}
-    rows = tracks_repo.watching_with_anime(db, user.id)
+    rows = tracks_repo.home_continue_with_anime(db, user.id, limit=6)
     if not rows:
         return {"mode": "empty", "items": []}
-    items = [home_track_dto(track, anime) for track, anime in rows[:6]]
+    items = [home_track_dto(track, anime) for track, anime in rows]
     return {"mode": "list", "items": items}
 
 

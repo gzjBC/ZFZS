@@ -2,27 +2,45 @@
 
 from __future__ import annotations
 
+import asyncio
+import io
+import json
 import sqlite3
 import struct
+from functools import cache
 
-import anyio.to_thread
+import av
 import httpx
 import pytest
 from app.core.config import settings
 from app.providers import mikan, mikan_search
-from conftest import TEST_DB, Client, _upsert_with_tags, create_anime, new_user
+from app.services import media
+from conftest import TEST_DB, Client, _upsert_with_tags, app, create_anime, new_user
 
 
+@cache
 def _mp4_bytes() -> bytes:
-    """足以验证容器检测和字节范围。真实解码另用浏览器测试。"""
-    return b"".join(
-        struct.pack(">I4s", 8 + len(body), kind) + body
-        for kind, body in [
-            (b"ftyp", b"isom"),
-            (b"moov", b"sample index"),
-            (b"mdat", b"sample data"),
-        ]
-    )
+    """生成可解码的 H.264/AAC MP4，供扫描和视频接口共用。"""
+    output = io.BytesIO()
+    with av.open(output, "w", format="mp4") as container:
+        stream = container.add_stream("libx264", rate=2)
+        stream.codec_context.width = stream.codec_context.height = 64
+        stream.codec_context.pix_fmt = "yuv420p"
+        audio = container.add_stream("aac", rate=48000)
+        audio.codec_context.layout = "mono"
+        for value in range(12):
+            frame = av.VideoFrame(64, 64, "yuv420p")
+            for plane in frame.planes:
+                plane.update(bytes([value * 16]) * plane.buffer_size)
+            container.mux(stream.encode(frame))
+        container.mux(stream.encode())
+        for _ in range(12):
+            samples = av.AudioFrame(format="fltp", layout="mono", samples=1024)
+            samples.sample_rate = 48000
+            samples.planes[0].update(bytes(samples.planes[0].buffer_size))
+            container.mux(audio.encode(samples))
+        container.mux(audio.encode())
+    return output.getvalue()
 
 
 @pytest.fixture
@@ -77,7 +95,33 @@ def test_scan_requires_confirmation_and_is_idempotent(library):
     assert str(root) not in str(c.ok("GET", prefix))
 
 
-def test_owner_range_subtitles_and_file_moved(library, monkeypatch):
+def test_scan_skips_preallocated_and_active_downloads(library):
+    c, anime_id, root = library
+    prefix = _prefix(anime_id)
+    complete = _mp4_bytes()
+    pos = complete.index(b"mdat")
+    end = pos - 4 + struct.unpack_from(">I", complete, pos - 4)[0]
+    for name, start in [("empty", pos + 4), ("part", pos + 4 + (end - pos - 4) // 2)]:
+        (root / f"{name}.mp4").write_bytes(complete[:start] + bytes(end - start) + complete[end:])
+    path = root / "finished.mp4"
+    path.write_bytes(complete)
+    rows = c.ok("GET", prefix + "/candidates")["items"]
+    assert [row["file_name"] for row in rows] == [path.name]
+    marker = root / (path.name + ".aria2")
+    marker.touch()
+    assert c.ok("GET", prefix + "/candidates")["items"] == []
+    c.err(
+        "PUT",
+        prefix + "/episodes/1",
+        http=409,
+        code=1003,
+        json={"candidate_token": rows[0]["candidate_token"]},
+    )
+    marker.unlink()
+    assert len(c.ok("GET", prefix + "/candidates")["items"]) == 1
+
+
+def test_owner_range_subtitles_and_file_moved(library):
     c, anime_id, root = library
     path, token, episode_id = _attach(c, anime_id, root)
     path.with_suffix(".vtt").write_bytes(b"WEBVTT\n")
@@ -91,17 +135,18 @@ def test_owner_range_subtitles_and_file_moved(library, monkeypatch):
         "PUT", _prefix(anime_id) + "/episodes/2", code=1003, http=409, json={"candidate_token": token + "x"}
     )
 
-    async def in_thread(func, *args, **_kwargs):
-        return func(*args)
+    async def check_streams():
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://localhost", cookies=c.cookies
+        ) as client:
+            video = await client.get(url + "/video", headers={"Range": "bytes=0-7"})
+            assert video.status_code == 206 and video.content == path.read_bytes()[:8]
+            assert video.headers["content-type"] == "video/mp4"
+            assert video.headers["content-range"] == f"bytes 0-7/{path.stat().st_size}"
+            subtitle = await client.get(url + "/subtitle")
+            assert subtitle.status_code == 200 and subtitle.content == b"WEBVTT\n"
 
-    # 同步 ASGI 测试驱动不创建事件循环。保留真实 FileResponse 及 Range 处理。
-    monkeypatch.setattr(anyio.to_thread, "run_sync", in_thread)
-    video = c.get(url + "/video", headers={"Range": "bytes=0-7"})
-    assert video.status == 206 and video.body == path.read_bytes()[:8]
-    assert dict(video.headers)["content-type"] == "video/mp4"
-    assert dict(video.headers)["content-range"] == f"bytes 0-7/{path.stat().st_size}"
-    subtitle = c.get(url + "/subtitle")
-    assert subtitle.status == 200 and subtitle.body == b"WEBVTT\n"
+    asyncio.run(check_streams())
 
     path.rename(root / "moved.mp4")
     c.err("GET", url + "/video", code=1002, http=404)
@@ -139,7 +184,15 @@ def test_mikan_versions_collection_and_cached_degradation(library, monkeypatch):
     _attach(c, anime_id, root)
     prefix = _prefix(anime_id)
     items = []
-    for i, title in enumerate(["[Alpha] 示例 S01E01", "[Beta] 示例 [01]", "[Alpha] 示例 [01-12Fin]"]):
+    titles = [
+        "[Alpha] 示例 S01E01",
+        "[Beta] 示例 [01]",
+        "[Alpha] 示例 [01-12Fin]",
+        "[Beta] 示例 S01E01+02",
+        "[Beta] 示例 S01E01-E03",
+        "[Beta] 示例 [01+02]",
+    ]
+    for i, title in enumerate(titles):
         items.append(f"""<item><title>{title}</title>
           <torrent xmlns="https://mikanani.me/0.1/"><pubDate>2026-12-10T12:00:00Z</pubDate></torrent>
           <enclosure type="application/x-bittorrent" length="123456" url="https://mikanani.me/Download/{i}.torrent"/>
@@ -159,12 +212,18 @@ def test_mikan_versions_collection_and_cached_degradation(library, monkeypatch):
         (1, False, "Alpha"),
         (1, False, "Beta"),
         (None, True, "Alpha"),
+        (None, True, "Beta"),
+        (None, True, "Beta"),
+        (None, True, "Beta"),
     ]
     with sqlite3.connect(TEST_DB) as db:
+        old_items = [dict(item) for item in ready["items"]]
+        old_items[3].update(collection=False, episode_no=1)
         db.execute(
-            "UPDATE media_sources SET fetched_at='2000-01-01T00:00:00Z', attempted_at='2000-01-01T00:00:00Z' "
+            "UPDATE media_sources SET releases_json=?, fetched_at='2000-01-01T00:00:00Z', "
+            "attempted_at='2000-01-01T00:00:00Z' "
             "WHERE anime_id=?",
-            (anime_id,),
+            (json.dumps(old_items), anime_id),
         )
 
     def timeout(_):
@@ -184,13 +243,24 @@ def test_discover_binds_exact_external_id_among_seasons(library, monkeypatch):
 
     def page(path, _limit, _params=None):
         if path == "/Home/Search":
-            return """<a href="/Home/Bangumi/3821">示例动画 第二季</a>
-                <a href="/Home/Bangumi/3141">示例动画</a>"""
-        external = "400602" if path.endswith("3141") else "515759"
+            return "".join(f'<a href="/Home/Bangumi/{num}">示例动画</a>' for num in ids)
+        external = "400602" if int(path.split("/")[-1]) in matching else "515759"
         return f'<p>Bangumi番组计划链接：<br /><a href="https://bgm.tv/subject/{external}">Bangumi</a></p>'
 
     monkeypatch.setattr(mikan_search, "_prefix", page)
     prefix = _prefix(anime_id) + "/source"
+    ids = [3816, 3817, 3818, 3819, 3820, 3821, 3141]
+    matching = {3816, 3141}
+    with monkeypatch.context() as slow_search:
+        times = iter([0.0, 26.0])
+        slow_search.setattr(media, "monotonic", lambda: next(times))
+        timed_out = c.ok("POST", prefix + "/discover")
+        assert timed_out["status"] == "choose"
+        assert [row["mikan_id"] for row in timed_out["candidates"]] == ids
+    ambiguous = c.ok("POST", prefix + "/discover")
+    assert ambiguous["status"] == "choose"
+    assert [row["mikan_id"] for row in ambiguous["candidates"]] == ids
+    matching.remove(3816)
     matched = c.ok("POST", prefix + "/discover")
     assert matched["status"] == "matched" and matched["mikan_id"] == 3141
     c.ok("PUT", prefix, json={"source": "4132"})

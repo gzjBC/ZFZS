@@ -143,9 +143,9 @@ export function mountMedia(root, {anime, request, apiBase, escape, onTrackUpdate
   async function scan(page = 1) {
     const button = $("[data-media-scan]");
     button.disabled = true;
-    message("正在扫描本地目录…");
+    message("正在检查本地视频，首次扫描可能需要一些时间…");
     try {
-      const data = await read(base + "/candidates", {query:{page}, timeout:30000});
+      const data = await read(base + "/candidates", {query:{page}, timeout:180000});
       guard(()=>{
         view.scan = data;
         const maxEpisode = Math.min(anime.total || 100000, 100000);

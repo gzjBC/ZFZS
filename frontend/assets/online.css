@@ -1,0 +1,128 @@
+/* 在线看番（M7）：详情页在线区块与看番规则页。配色/圆角全部取自 tokens。 */
+.online-panel{margin-top:28px;padding:clamp(14px,3vw,26px);border:1px solid var(--border);border-radius:16px;background:var(--surface);box-shadow:var(--shadow)}
+.online-panel[hidden],.online-panel [hidden],.online-modal[hidden]{display:none}
+
+.online-panel__head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:16px}
+.online-panel__title{font-size:19px;display:flex;align-items:center;gap:9px;margin:0}
+.online-panel__title::before{content:"";width:4px;height:18px;border-radius:3px;background:var(--primary)}
+.online-panel__sub{color:var(--text-3);font-size:12.5px;margin-top:4px}
+.online-panel__links{display:flex;align-items:center;gap:12px}
+.online-badge{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:6px;font-size:11.5px;font-weight:700;background:var(--primary-dim);color:var(--primary-2)}
+
+.online-toolbar{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.online-field{display:flex;flex-direction:column;gap:5px;font-size:12.5px;color:var(--text-2);min-width:190px}
+.online-field--grow{flex:1 1 260px;min-width:0}
+.online-field select,.online-field input{min-height:38px;height:38px;font-size:13.5px}
+.online-toolbar__hint{color:var(--text-3);font-size:12px;flex:1 1 200px;text-align:right;padding-bottom:9px}
+.online-search{margin-bottom:14px}
+
+.online-results{border:1px solid var(--border);border-radius:var(--r);overflow:hidden;margin-bottom:16px;background:var(--bg-2)}
+.online-results__head{display:flex;justify-content:space-between;gap:10px;padding:9px 13px;border-bottom:1px solid var(--border);color:var(--text-2);font-size:12.5px;font-weight:600}
+.online-result{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 13px;border-bottom:1px solid var(--border-soft)}
+.online-result:last-child{border-bottom:none}
+.online-result strong{display:block;font-size:13.5px}
+.online-result small{color:var(--text-3);font-size:12px;overflow-wrap:anywhere}
+.online-result > div{min-width:0}
+
+.online-bound{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 12px;margin-bottom:14px;border-radius:var(--r-sm);background:var(--surface-2);border:1px solid var(--border-soft)}
+.online-bound__text{font-size:13px;color:var(--text-2);min-width:0;overflow-wrap:anywhere}
+.online-bound__text strong{color:var(--text)}
+.online-bound__actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+
+.online-roads{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.road{height:30px;padding:0 12px;border-radius:16px;border:1px solid var(--border);background:var(--surface-2);color:var(--text-2);font-size:12.5px;font-weight:600}
+.road.is-active{background:var(--primary-dim);border-color:var(--primary);color:var(--primary-2)}
+
+.online-episodes{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:8px;margin-bottom:16px}
+.online-episode{position:relative;height:40px;border-radius:var(--r-sm);border:1px solid var(--border);background:var(--surface-2);color:var(--text-2);font-size:13px;font-weight:600;transition:all .15s;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 6px}
+.online-episode:hover{border-color:var(--primary);color:var(--text)}
+.online-episode.is-current{background:var(--primary);border-color:var(--primary);color:#fff}
+.online-episode.is-done::after{content:"";position:absolute;right:7px;bottom:7px;width:5px;height:5px;border-radius:50%;background:var(--green)}
+.online-episode.is-progress::after{content:"";position:absolute;left:8px;right:8px;bottom:4px;height:2px;border-radius:2px;background:var(--primary-2)}
+
+.online-player{margin-top:4px}
+.online-player__screen{position:relative;width:100%;aspect-ratio:16/9;max-height:70vh;border-radius:var(--r);background:#000;overflow:hidden;border:1px solid var(--border)}
+.online-player__screen video{display:block;width:100%;height:100%;object-fit:contain;background:#000}
+.online-player__play{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:1;height:46px;padding:0 20px;border-radius:24px;background:rgba(123,108,255,.92);color:#fff;font-size:15px;font-weight:700;box-shadow:0 8px 26px rgba(0,0,0,.4)}
+.online-player__play:hover{background:var(--primary-2)}
+.online-player__placeholder{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:20px;color:#b9b4d0;background:radial-gradient(circle at 50% 42%,rgba(123,108,255,.22),rgba(0,0,0,.86) 62%);font-size:13px}
+.online-player__placeholder[hidden]{display:none}
+.online-fail{position:absolute;inset:0;z-index:2;padding:18px;overflow:auto;background:rgba(8,9,16,.9);color:var(--text)}
+.online-fail strong{display:block;color:#fca5a5;margin-bottom:4px}
+.online-fail__actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.online-manual{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.online-manual input{flex:1 1 260px}
+.online-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0 8px}
+.online-actions a{display:inline-flex}
+
+.online-empty{padding:28px 16px;text-align:center;border:1px dashed var(--border);border-radius:var(--r);color:var(--text-2);margin-bottom:16px}
+.online-empty strong{display:block;margin-bottom:5px;color:var(--text)}
+.online-empty__actions{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin-top:12px}
+.online-error{color:var(--red)!important}
+.online-hint{color:var(--text-3);font-size:12.5px}
+
+/* ============ 看番规则页 ============ */
+.online-rules-page{max-width:1100px;margin:0 auto;padding:8px 0 30px}
+.rules-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap;margin:4px 0 18px}
+.rules-head h1{font-size:24px;margin-bottom:5px}
+.rules-summary{display:flex;gap:18px;flex-wrap:wrap;padding:10px 14px;border:1px solid var(--border);border-radius:var(--r-sm);background:var(--surface);margin-bottom:16px;color:var(--text-2);font-size:13px}
+.rules-summary strong{color:var(--text)}
+.rule-list{display:grid;gap:10px}
+.rule-card{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:14px 16px;border:1px solid var(--border);border-radius:var(--r);background:var(--surface)}
+.rule-card__main{flex:1 1 320px;min-width:0}
+.rule-card__name{display:flex;align-items:center;gap:9px;flex-wrap:wrap;font-size:15px}
+.rule-card__meta{display:flex;align-items:center;gap:9px;flex-wrap:wrap;color:var(--text-3);font-size:12.5px;margin-top:4px}
+.rule-card__actions{display:flex;align-items:center;gap:7px;flex:none}
+.switch{position:relative;display:inline-flex;width:40px;height:22px;flex:none}
+.switch input{position:absolute;opacity:0;width:0;height:0}
+.switch span{position:absolute;inset:0;border-radius:20px;background:var(--surface-3);transition:all .18s;cursor:pointer}
+.switch span::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:all .18s}
+.switch input:checked + span{background:var(--primary)}
+.switch input:checked + span::after{transform:translateX(18px)}
+.level{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:6px;font-size:11.5px;font-weight:700}
+.level--l2{background:rgba(52,211,153,.14);color:var(--green)}
+.level--l1{background:rgba(251,191,36,.14);color:var(--amber)}
+.level--l3{background:rgba(248,113,113,.14);color:var(--red)}
+.rules-note{margin-top:18px;padding:14px 16px;border:1px solid var(--border);border-radius:var(--r);background:var(--surface);color:var(--text-2);font-size:12.5px;line-height:1.8}
+.rules-note strong{color:var(--text)}
+
+.online-modal{position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;padding:20px}
+.online-modal__backdrop{position:absolute;inset:0;background:rgba(4,6,12,.72);backdrop-filter:blur(4px)}
+.online-modal__panel{position:relative;width:min(720px,100%);max-height:88vh;overflow:auto;padding:20px;border:1px solid var(--border);border-radius:16px;background:var(--surface);box-shadow:var(--shadow)}
+.online-modal__head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}
+.online-modal__head h3{font-size:18px}
+.online-modal__close{width:32px;height:32px;border-radius:8px;color:var(--text-2);font-size:16px}
+.online-modal__close:hover{background:var(--surface-2);color:var(--text)}
+.online-modal__foot{display:flex;justify-content:flex-end;gap:9px;margin-top:14px}
+.rule-editor{min-height:190px;margin:12px 0;font-family:Consolas,monospace;font-size:12.5px;line-height:1.55;resize:vertical}
+.rule-preview{margin:12px 0;padding:12px;border:1px solid var(--border);border-radius:var(--r-sm);background:var(--bg-2);color:var(--text-2);font-family:Consolas,monospace;font-size:12px;white-space:pre-wrap;word-break:break-all;max-height:45vh;overflow:auto}
+.online-modal__row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;color:var(--text-2);font-size:12.5px}
+.import-report{padding:11px 13px;border:1px solid var(--border);border-radius:var(--r-sm);background:var(--bg-2);font-size:12.5px;line-height:1.8;margin-bottom:14px}
+.import-report .ok{color:var(--green);font-weight:700}
+.import-report .bad{color:var(--red);font-weight:700}
+.rule-test-list{margin:10px 0;padding:0;list-style:none;max-height:35vh;overflow:auto}
+.rule-test-list li{padding:7px 0;border-bottom:1px solid var(--border-soft);font-size:12.5px;overflow-wrap:anywhere}
+
+@media (max-width:1100px){
+  .online-episodes{grid-template-columns:repeat(6,minmax(0,1fr))}
+}
+@media (max-width:768px){
+  .online-panel{margin-top:18px;padding:14px;border-radius:14px}
+  .online-toolbar{align-items:stretch}
+  .online-field{flex:1 1 100%;min-width:0}
+  .online-toolbar .btn{flex:1 1 auto}
+  .online-toolbar__hint{text-align:left;padding:0}
+  .online-episodes{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .online-bound{align-items:flex-start}
+  .online-bound__actions{width:100%}
+  .online-result{align-items:flex-start}
+  .rules-head h1{font-size:21px}
+  .rule-card{align-items:flex-start}
+  .rule-card__actions{flex:1 1 100%;flex-wrap:wrap}
+  .online-modal{padding:10px}
+  .online-modal__panel{padding:14px}
+}
+@media (max-width:420px){
+  .online-episode{height:38px}
+  .online-player__screen{max-height:none}
+}

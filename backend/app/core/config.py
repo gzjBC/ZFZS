@@ -80,6 +80,17 @@ class Settings(BaseSettings):
     mikan_timeout: float = Field(default=6.0, gt=0, le=30)
     mikan_cache_seconds: int = Field(default=900, ge=60)
 
+    # --- 在线看番（M7）：默认关闭；规则由部署者导入，仓库不内置任何规则 ---
+    online_enabled: bool = False
+    online_owner_user_id: int = Field(default=0, ge=0)
+    online_view_scope: str = "owner"  # owner | all
+    online_timeout: float = Field(default=15.0, gt=0, le=60)
+    online_resolve_ttl: int = Field(default=300, ge=0)
+    online_chapter_ttl: int = Field(default=600, ge=0)
+    online_max_rules: int = Field(default=200, ge=1)
+    online_proxy_max_bytes: int = Field(default=64 * 1024 * 1024, ge=1)
+    online_rate_limit: int = Field(default=20, ge=1)
+
     # --- 第三方数据源：Bangumi（默认关闭；开启需 Access Token，见 README） ---
     bangumi_enabled: bool = False
     bangumi_token: str = ""

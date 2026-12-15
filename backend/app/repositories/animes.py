@@ -124,6 +124,16 @@ def _apply_tag_filters(stmt: Select, tag_names: list[str]) -> Select:
     return stmt.where(Anime.id.in_(sub))
 
 
+def title_filter(query: str):
+    """原样子串与宽松关键词都参与搜索，LIKE 通配符按用户输入的字面含义处理。"""
+    clean = query.strip().lower()
+    if clean.isdigit():
+        # 纯数字不能走子串：`86` 会把 `1868` 也捞出来，交给 title_matches 按完整数字判定
+        return func.title_matches(Anime.title, Anime.title_orig, query) == 1
+    literal = func.instr(Anime.title_norm, clean) > 0
+    return or_(literal, func.title_matches(Anime.title, Anime.title_orig, query) == 1)
+
+
 def _base_list_stmt(
     *,
     q: str | None = None,
@@ -135,8 +145,7 @@ def _base_list_stmt(
 ) -> Select:
     stmt = select(Anime).where(Anime.is_available == 1)
     if q:
-        like = f"%{q.strip().lower()}%"
-        stmt = stmt.where(Anime.title_norm.like(like))
+        stmt = stmt.where(title_filter(q))
     if tag_names:
         # 同维度多选 -> 并集
         stmt = _apply_tag_filters(stmt, tag_names)
@@ -189,23 +198,9 @@ def list_animes(
     if sort == SORT_HOT:
         hot_sub = _hot_subquery()
         stmt = (
-            select(Anime, func.coalesce(hot_sub.c.hot_count, 0))
+            base.add_columns(func.coalesce(hot_sub.c.hot_count, 0))
             .outerjoin(hot_sub, hot_sub.c.anime_id == Anime.id)
-            .where(Anime.is_available == 1)
         )
-        if q:
-            like = f"%{q.strip().lower()}%"
-            stmt = stmt.where(Anime.title_norm.like(like))
-        if tag_names:
-            stmt = _apply_tag_filters(stmt, tag_names)
-        if single_tag:
-            stmt = _apply_tag_filters(stmt, [single_tag])
-        if year:
-            stmt = stmt.where(Anime.broadcast_year == year)
-        if status:
-            stmt = stmt.where(Anime.status == status)
-        if formats:
-            stmt = stmt.where(Anime.type.in_(formats))
         stmt = stmt.order_by(func.coalesce(hot_sub.c.hot_count, 0).desc(), Anime.id.desc())
         rows = db.execute(stmt.offset((page - 1) * page_size).limit(page_size)).all()
         items = [row[0] for row in rows]

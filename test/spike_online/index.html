@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>在线看番 · 代理技术验证</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 24px;
+    background: #0b0b12; color: #e8e6f0;
+    font: 14px/1.6 "Segoe UI", "Microsoft YaHei", sans-serif;
+  }
+  main { max-width: 1000px; margin: 0 auto; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .hint { color: #9b97ad; margin: 0 0 16px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+  input {
+    flex: 1 1 420px; min-width: 260px; padding: 9px 11px;
+    background: #15141f; color: #e8e6f0;
+    border: 1px solid #2c2a3d; border-radius: 8px;
+  }
+  button {
+    padding: 9px 14px; border: 0; border-radius: 8px;
+    background: #7b6cff; color: #fff; cursor: pointer;
+  }
+  button.ghost { background: #211f31; color: #cfcbe4; }
+  video {
+    width: 100%; aspect-ratio: 16 / 9; background: #000;
+    border-radius: 10px; display: block;
+  }
+  #status {
+    margin: 10px 0; padding: 8px 11px; border-radius: 8px;
+    background: #15141f; color: #b9b4d0; font-family: Consolas, monospace;
+    font-size: 12px; white-space: pre-wrap;
+  }
+  pre {
+    margin: 0; padding: 12px; max-height: 280px; overflow: auto;
+    background: #101018; border: 1px solid #211f31; border-radius: 8px;
+    font-size: 12px; color: #a9a4c0; white-space: pre-wrap;
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>在线看番 · 代理技术验证</h1>
+  <p class="hint">签名令牌 → 服务端代理 → HLS 改写 → hls.js 播放。仅本地 spike，不是正式功能。</p>
+
+  <div class="row">
+    <input id="src" value="https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8">
+    <button id="start">生成令牌并播放</button>
+    <button id="pause" class="ghost">暂停</button>
+    <button id="seek" class="ghost">跳到 20s</button>
+  </div>
+
+  <video id="video" controls muted playsinline></video>
+  <p id="status">等待开始…</p>
+  <pre id="log"></pre>
+</main>
+
+<script src="/hls.min.js"></script>
+<script>
+const video = document.getElementById("video");
+const logEl = document.getElementById("log");
+const statusEl = document.getElementById("status");
+let hls = null;
+let tokenUrl = "";
+
+function log(message) {
+  const line = `[${new Date().toLocaleTimeString("zh-CN")}] ${message}`;
+  logEl.textContent = `${line}\n${logEl.textContent}`.slice(0, 12000);
+  console.log(line);
+}
+
+function fmt(value) {
+  return Number.isFinite(value) ? value.toFixed(1) : "-";
+}
+
+async function start() {
+  if (hls) { hls.destroy(); hls = null; }
+  video.removeAttribute("src");
+  video.load();
+  const source = document.getElementById("src").value.trim();
+  log(`请求令牌：${source}`);
+  try {
+    const response = await fetch(`/api/v1/spike/token?url=${encodeURIComponent(source)}`);
+    if (!response.ok) {
+      log(`令牌失败：HTTP ${response.status} ${await response.text()}`);
+      return;
+    }
+    const data = await response.json();
+    tokenUrl = `/api/v1/spike/play/${data.token}`;
+    log(`已拿到签名令牌，播放地址长度 ${tokenUrl.length}`);
+  } catch (error) {
+    log(`令牌请求异常：${error.message}`);
+    return;
+  }
+
+  if (!/\.mp4(\?|$)/i.test(source) && window.Hls && Hls.isSupported()) {
+    hls = new Hls({enableWorker: true});
+    hls.on(Hls.Events.MANIFEST_PARSED, (_event, data) => log(`清单解析完成，${data.levels.length} 档码率`));
+    hls.on(Hls.Events.LEVEL_SWITCHED, (_event, data) => log(`当前码率档位 ${data.level}`));
+    hls.on(Hls.Events.ERROR, (_event, data) => {
+      log(`HLS 错误：${data.type} / ${data.details}${data.fatal ? " [fatal]" : ""}`);
+    });
+    hls.loadSource(tokenUrl);
+    hls.attachMedia(video);
+    window.__spike = {video, hls, log};
+  } else {
+    video.src = tokenUrl;
+    log(/\.mp4(\?|$)/i.test(source) ? "MP4 直链，使用原生 video" : "hls.js 不可用，回退到原生 video");
+  }
+
+  try {
+    await video.play();
+    log("play() 成功");
+  } catch (error) {
+    log(`play() 被拒：${error.message}（可点视频上的播放按钮）`);
+  }
+}
+
+document.getElementById("start").addEventListener("click", start);
+document.getElementById("pause").addEventListener("click", () => video.pause());
+document.getElementById("seek").addEventListener("click", () => {
+  video.currentTime = 20;
+  log("已跳到 20s");
+});
+
+video.addEventListener("playing", () => log("playing"));
+video.addEventListener("waiting", () => log("waiting（缓冲）"));
+video.addEventListener("error", () => log(`video error：${video.error?.message || video.error?.code || "unknown"}`));
+
+setInterval(() => {
+  statusEl.textContent =
+    `currentTime=${fmt(video.currentTime)}s  duration=${fmt(video.duration)}s  ` +
+    `readyState=${video.readyState}  size=${video.videoWidth}x${video.videoHeight}  ` +
+    `paused=${video.paused}  buffered=${video.buffered.length ? fmt(video.buffered.end(video.buffered.length - 1)) : "-"}s`;
+}, 500);
+
+window.addEventListener("load", () => setTimeout(start, 400));
+</script>
+</body>
+</html>

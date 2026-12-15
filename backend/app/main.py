@@ -26,6 +26,7 @@ from app.core.errors import AppError
 from app.core.logging import RequestContextMiddleware, setup_logging
 from app.core.timeutil import now_iso
 from app.services.maintenance import maintain_catalog
+from app.services.pinyin_warmup import warm_in_background
 
 logger = logging.getLogger("app.main")
 FRONTEND_DIR = BACKEND_DIR.parent / "frontend"
@@ -57,6 +58,7 @@ class CachedStaticFiles(StaticFiles):
 async def lifespan(_app: FastAPI):
     stop = Event()
     task = create_task(maintain_catalog(stop)) if settings.maintenance_enabled else None
+    create_task(warm_in_background())
     try:
         yield
     finally:
