@@ -456,6 +456,7 @@ def probe(url: str, rule: dict) -> str:
         if not result.content.lstrip().startswith(b"#EXTM3U"):
             raise online_net.UpstreamError("不是有效的 HLS 清单")
         playlist = online_net.decode_bytes(result.content)
+        online_net.validate_playlist(playlist, result.url)
         meta_list = "#EXT-X-STREAM-INF" in playlist or "#EXT-X-KEY" in playlist
         segment = "" if meta_list else _first_segment_url(playlist)
         if segment and not _segment_playable(urljoin(result.url, segment), headers):
@@ -468,6 +469,7 @@ def probe(url: str, rule: dict) -> str:
         raise online_net.UpstreamError("播放地址请求失败", status=result.status)
     content_type = result.headers.get("content-type", "").lower()
     if result.content.lstrip().startswith(b"#EXTM3U"):
+        online_net.validate_playlist(online_net.decode_bytes(result.content), result.url)
         return "hls"
     if content_type.startswith("video/") or content_type == "application/octet-stream":
         return "mp4"

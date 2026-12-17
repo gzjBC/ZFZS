@@ -2570,7 +2570,7 @@ function render(){
   const online = $("animeOnline");
   if(online){
     const anime = findById(path.split("/")[2]);
-    import("./assets/online.js?v=20261217-1").then(({mountOnline})=>{
+    import("./assets/online.js?v=20261217-2").then(({mountOnline})=>{
       if(!online.isConnected) return;
       disposeOnline = mountOnline(online, {
         anime, request:req, apiBase:CONFIG.apiBase, escape:esc,

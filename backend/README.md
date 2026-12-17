@@ -50,6 +50,10 @@ uv run uvicorn app.main:app --reload --port 8000
 
 打开 `http://127.0.0.1:8000/` 使用同源前端、API 和播放器。
 
+Windows 上已安装后端虚拟环境时，也可以双击根目录的 `启动本地看番.cmd`，在浏览器打开
+`http://127.0.0.1:8012/`。此入口仅监听本机，共用已有账号、数据库与媒体目录。它不重复运行
+番剧库定时更新，观看期间请保留窗口。若已启动，可直接打开链接。
+
 ## 三、环境变量（`backend/.env`）
 
 | 变量 | 默认 | 说明 |
@@ -276,13 +280,15 @@ Python / curl 不读系统代理，需在 `.env` 配 `BANGUMI_PROXY`。
 3. 登录部署者账号，进入「头像菜单 → 看番规则」（`#/settings/online`），导入 Kazumi XPath 规则 JSON。
    规则字段：`name/version/baseURL/searchURL/searchList/searchName/searchResult/chapterRoads/chapterResult`；
    可选扩展 `videoURL`（`{"mode":"xpath"|"regex","value":"..."}`）或 `videoURLs` 数组。
-   本期不支持 API 模式（L3），需要 WebView 的站点走手动直链。
+   支持项目已实现的 API 型规则和提供公开媒体地址的嵌入播放器。需要 WebView 的线路可打开源站或手动贴直链。
 4. 打开番剧详情 →「在线观看」→ 搜索本番 → 选择条目 → 选线路与分集即可播放。
    播放地址为 2 小时签名令牌；HLS 由 `frontend/assets/vendor/hls.min.js`（hls.js 1.5.20，Apache-2.0，许可证 `hls.LICENSE`）播放；
    代理做 SSRF 校验、头白名单、Range 与 HLS URI 改写；接口/错误码见《接口文档.md》§12。
 5. 测试：`pytest test/test_online_api.py`（规则导入、搜索、绑定、分集、解析、代理、进度、越权、SSRF）。
    浏览器验收见根目录 `项目进度.md`、`test/E2E截图/` 与 `test/原型截图/`。
 
-安全边界：令牌绑定登录用户；代理拒绝私网/回环/保留地址与 80/443 以外端口；不转发 Cookie/Authorization；
+安全边界：令牌绑定登录用户；代理拒绝私网/回环/保留地址与 80/443 以外端口。仅嵌入页可用
+`ONLINE_EMBED_HTTPS_HOSTS` 逐项指定例外，如 `player.example.org:8443`，多个值用英文逗号分隔。
+例外仍需 HTTPS、有效证书及公网地址，不适用于媒体、手动直链或规则搜索。不转发 Cookie/Authorization；
 不存播放直链、不落盘分片；播放不修改追番进度。需要公网访问时请自行加 HTTPS、反向代理与访问控制，
 并自行确认当地法律与源站条款。

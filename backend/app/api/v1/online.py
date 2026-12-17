@@ -44,6 +44,7 @@ class ResolveIn(BaseModel):
 
 
 class ProgressIn(BaseModel):
+    rule_id: int | None = Field(default=None, ge=1)
     position_ms: int = Field(ge=0, le=31_536_000_000)
     duration_ms: int | None = Field(default=None, ge=0)
     revision: int = Field(ge=0)
@@ -214,6 +215,7 @@ def save_progress(
             payload.position_ms,
             payload.duration_ms,
             payload.revision,
+            rule_id=payload.rule_id,
         )
     )
 

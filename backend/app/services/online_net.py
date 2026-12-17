@@ -187,3 +187,25 @@ def default_headers(rule: dict) -> dict[str, str]:
 
 def is_hls_url(url: str) -> bool:
     return urlsplit(url).path.lower().endswith(".m3u8")
+
+
+HLS_URI_ATTR = re.compile(r"""URI=(["'])(.*?)\1""")
+
+
+def validate_playlist(text: str, base: str) -> None:
+    """探活与转发采用同一检查。只在本次清单内合并同源 DNS 查询，实际请求仍逐跳校验。"""
+    checked = set()
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        refs = (m[2] for m in HLS_URI_ATTR.finditer(line)) if line.startswith("#") else [line.strip()]
+        for ref in refs:
+            try:
+                absolute = urljoin(base, ref)
+                parsed = urlsplit(absolute)
+            except ValueError as exc:
+                raise UnsafeURL("播放清单地址不合法") from exc
+            origin = (parsed.scheme, parsed.netloc)
+            if origin not in checked:
+                validate_url(absolute)
+                checked.add(origin)

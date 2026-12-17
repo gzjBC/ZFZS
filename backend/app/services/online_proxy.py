@@ -24,7 +24,6 @@ from app.services import online_net, segment_codec
 TOKEN_TTL_SECONDS = 2 * 60 * 60
 _MAX_PLAYLIST = 2_000_000
 _REDIRECTS = {301, 302, 303, 307, 308}
-_URI_ATTR = re.compile(r"URI=([\"'])(.*?)\1")
 # 代理并发：每用户 8、全局 32（PRD §8.4）。
 _PROXY_GLOBAL = threading.BoundedSemaphore(32)
 _PROXY_USERS: dict[int, threading.BoundedSemaphore] = {}
@@ -129,21 +128,21 @@ def _context(payload: dict) -> dict:
 
 def _proxy_uri(uri: str, base: str, payload: dict) -> str:
     absolute = urljoin(base, uri)
-    try:
-        online_net.validate_url(absolute)
-    except online_net.UnsafeURL as exc:
-        raise AppError(errors.ONLINE_HLS_INVALID, "播放清单包含不安全地址") from exc
     token, _ = make_token(url=absolute, **_context(payload))
     return f"{settings.api_prefix}/online/play/{token}"
 
 
 def rewrite_playlist(text: str, base: str, payload: dict) -> str:
     """改写子清单、分片、EXT-X-KEY、EXT-X-MAP、EXT-X-MEDIA 的所有 URI。"""
+    try:
+        online_net.validate_playlist(text, base)
+    except online_net.UnsafeURL as exc:
+        raise AppError(errors.ONLINE_HLS_INVALID, "播放清单包含不安全地址") from exc
     lines = []
     for line in text.splitlines():
         if line.startswith("#"):
             lines.append(
-                _URI_ATTR.sub(lambda match: f'URI="{_proxy_uri(match.group(2), base, payload)}"', line)
+                online_net.HLS_URI_ATTR.sub(lambda match: f'URI="{_proxy_uri(match.group(2), base, payload)}"', line)
             )
         elif line.strip():
             lines.append(_proxy_uri(line.strip(), base, payload))
@@ -173,12 +172,18 @@ async def _request_following(
             online_net.validate_url(current)
         except online_net.UnsafeURL as exc:
             raise AppError(errors.ONLINE_PROXY_REJECTED, "上游地址不合法", http_status=403) from exc
-        try:
-            response = await client.send(client.build_request(method, current, headers=headers), stream=True)
-        except httpx.TimeoutException as exc:
-            raise AppError(errors.ONLINE_SOURCE_UNREACHABLE, "源站响应超时", http_status=200) from exc
-        except httpx.HTTPError as exc:
-            raise AppError(errors.ONLINE_SOURCE_UNREACHABLE, "源站暂时不可用", http_status=200) from exc
+        for attempt in range(2):
+            try:
+                response = await client.send(client.build_request(method, current, headers=headers), stream=True)
+            except httpx.TimeoutException as exc:
+                raise AppError(errors.ONLINE_SOURCE_UNREACHABLE, "源站响应超时", http_status=504) from exc
+            except httpx.HTTPError as exc:
+                if not attempt and isinstance(exc, (httpx.NetworkError, httpx.RemoteProtocolError)):
+                    continue
+                raise AppError(errors.ONLINE_SOURCE_UNREACHABLE, "源站暂时不可用", http_status=502) from exc
+            if attempt or response.status_code not in (502, 503, 504):
+                break
+            await response.aclose()
         if response.status_code in _REDIRECTS:
             location = response.headers.get("location")
             await response.aclose()
@@ -192,8 +197,8 @@ async def _request_following(
 
 def _upstream_error(status: int) -> AppError:
     if status in (401, 403, 429):
-        return AppError(errors.ONLINE_SOURCE_REJECTED, "源站拒绝了请求", http_status=200)
-    return AppError(errors.ONLINE_SOURCE_UNREACHABLE, "源站暂时不可用", http_status=200)
+        return AppError(errors.ONLINE_SOURCE_REJECTED, "源站拒绝了请求", http_status=403)
+    return AppError(errors.ONLINE_SOURCE_UNREACHABLE, "源站暂时不可用", http_status=502)
 
 
 _RANGE_RE = re.compile(r"^\s*bytes=(\d*)-(\d*)\s*$", re.I)
@@ -231,7 +236,8 @@ async def serve(
         online_net.validate_url(url)
     except online_net.UnsafeURL as exc:
         raise AppError(errors.ONLINE_PROXY_REJECTED, "播放地址不合法", http_status=403) from exc
-    if method != "HEAD" and not online_net.is_hls_url(url):
+    is_mp4 = url.split("?", 1)[0].lower().endswith(".mp4")
+    if method != "HEAD" and not online_net.is_hls_url(url) and (range_header or is_mp4):
         # 浏览器播 mp4（尤其移动端 Chrome/Safari）常发 `Range: bytes=0-`（无上界），
         # 上游会按整文件回 200，几十上百 MB 直接被大小上限判死。
         # 收敛成有限窗口后上游回 206，浏览器自己接着要下一段。
@@ -311,6 +317,7 @@ async def serve(
                 await client.aclose()
             carved = segment_codec.carve_ts(bytes(raw))
             _proxy_exit(user_id)
+            released = True
             if carved is None:
                 raise AppError(errors.ONLINE_PROXY_REJECTED, "该分片无法解出视频数据")
             headers = {**out, "content-type": "video/mp2t", "X-Masked-Segment": "carved"}
@@ -355,16 +362,19 @@ async def serve(
                         break
                     yield chunk
             finally:
-                await response.aclose()
-                await client.aclose()
-                _proxy_exit(user_id)
-                released = True
+                try:
+                    await response.aclose()
+                    await client.aclose()
+                finally:
+                    _proxy_exit(user_id)
 
         return StreamingResponse(stream(), status_code=response.status_code, headers=out)
-    except Exception:
+    except BaseException:
         # StreamingResponse 的生成器会自行关闭；这里只在非流式路径兜底。
-        if not client.is_closed:
-            await client.aclose()
-        if not released:
-            _proxy_exit(user_id)
+        try:
+            if not client.is_closed:
+                await client.aclose()
+        finally:
+            if not released:
+                _proxy_exit(user_id)
         raise

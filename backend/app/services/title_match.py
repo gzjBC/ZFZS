@@ -33,6 +33,15 @@ _PLATFORM_TO_TYPE = {
 }
 
 
+def series_keyword(title: str) -> str:
+    """只为上游搜索去掉末尾的季号。匹配和绑定仍使用原始标题与作品标识。"""
+    base = re.sub(
+        r"\s*(?:第\s*[0-9一二三四五六七八九十百两]+\s*[季期]|\bseason\s*\d+|\s+S\d+)\s*$",
+        "", title, flags=re.I,
+    ).strip()
+    return base if len(base) >= 2 else title
+
+
 def normalize(title: Any) -> str:
     """全角转半角、转小写、去标点空格。中文字符本身不受影响。"""
     text = unicodedata.normalize("NFKC", str(title or "")).lower()

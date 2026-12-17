@@ -18,6 +18,7 @@ from app.providers import api_rule, embed_resolver, rule_engine
 from app.repositories import animes
 from app.repositories import online as repo
 from app.services import online_net, online_proxy
+from app.services.title_match import series_keyword
 
 # 同一规则改绑另一条目后，集号和线路仍可能相同，地址也要参与缓存键。
 _RESOLVE_CACHE: dict[tuple[int, int, int, str, int, str], tuple[float, dict]] = {}
@@ -222,10 +223,11 @@ def search(db: Session, user_id: int, rule_id: int, keyword: str, *, allow_disab
         raise AppError(errors.ONLINE_RULE_INVALID, "该规则本期不支持")
     started = monotonic()
     try:
-        if api_rule.supports(normalized):
-            items = api_rule.search(normalized, keyword)
-        else:
-            items = rule_engine.search(normalized, keyword)
+        lookup = api_rule.search if api_rule.supports(normalized) else rule_engine.search
+        items = lookup(normalized, keyword)
+        base = series_keyword(keyword)
+        if not items and base != keyword and not allow_disabled:
+            items = lookup(normalized, base)
     except (online_net.UpstreamError, online_net.UnsafeURL, rule_engine.RuleError) as exc:
         raise _net_error(exc) from exc
     return {"rule_id": rule.id, "items": items, "elapsed_ms": int((monotonic() - started) * 1000)}
@@ -423,10 +425,11 @@ def get_view(
                 binding = repo.binding(db, user_id, anime_id) or binding
         except AppError:
             status = "stale" if binding.chapters_json else "unavailable"
-    if road is not None:
+    road_count = len(_chapters_data(binding))
+    if road is not None or binding.road_index >= road_count:
         # 记住用户当前选的线路：分集 key 在不同线路里同名（都是 ep-1），
         # 解析时必须按线路取对应的分集地址，否则永远解析到第一条线。
-        index = max(0, int(road))
+        index = max(0, min(int(road or 0), road_count - 1))
         if index != binding.road_index:
             repo.set_road_index(db, user_id, anime_id, index)
             db.commit()
@@ -644,12 +647,16 @@ def save_progress(
     position_ms: int,
     duration_ms: int | None,
     revision: int,
+    *,
+    rule_id: int | None = None,
 ) -> dict:
     _anime_checked(db, anime_id)
     binding = repo.binding(db, user_id, anime_id)
     if binding is None:
         raise errors.not_found("尚未绑定在线源")
-    episode = _episode_in_binding(binding, episode_key)
+    if rule_id is not None and rule_id != binding.rule_id:
+        raise AppError(errors.CONFLICT, "播放来源已切换，请重新打开剧集", http_status=409)
+    episode = _episode_in_binding(binding, episode_key, binding.road_index)
     existing = repo.progress(db, user_id, binding.rule_id, anime_id, episode_key)
     final_duration = duration_ms if duration_ms is not None else (existing.duration_ms if existing else None)
     saved = repo.save_progress(

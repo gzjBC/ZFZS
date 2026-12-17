@@ -132,6 +132,21 @@ def test_online_rule_import_validation_and_search(env):
     assert listed["items"][0]["last_test"]["ok"] is True
 
 
+def test_online_search_tries_series_name_only_for_empty_sequel(env, monkeypatch):
+    client, _ = env
+    _, rule_id, _ = _setup(client)
+    queries = []
+
+    def lookup(rule, keyword):
+        queries.append(keyword)
+        return [{"title": "示例作品 第二季", "url": "https://example.invalid/2"}] if keyword == "示例作品" else []
+
+    monkeypatch.setattr(rule_engine, "search", lookup)
+    result = client.ok("POST", f"/api/v1/online/rules/{rule_id}/search", json={"keyword": "示例作品 第二季"})
+    assert queries == ["示例作品 第二季", "示例作品"]
+    assert result["items"][0]["title"] == "示例作品 第二季"
+
+
 def test_online_rule_self_node_xpath_and_search(env):
     """searchName/searchResult 用 "." 指当前节点本身（Kazumi 官方 mutefun 即如此）。"""
     client, _ = env
@@ -172,6 +187,43 @@ def test_online_bind_chapters_search_and_view(env):
     assert "config" in detail and "searchURL" in detail["config"]
     road = client.ok("GET", f"/api/v1/online/animes/{anime_id}?road=1")
     assert [ep["key"] for ep in road["episodes"]] == ["ep-1"]
+
+
+def test_failed_rebind_keeps_previous_entry_and_empty_refresh_keeps_chapters(env, monkeypatch):
+    client, _ = env
+    anime_id, rule_id, bound = _setup(client)
+    path = f"/api/v1/online/animes/{anime_id}"
+    assert bound["episodes"][0]["source_page"] == "https://example.invalid/ep/1"
+    monkeypatch.setattr(online_net, "fetch", lambda url, **kw: FetchResult(200, {}, b"<html>empty</html>", url))
+    client.err("PUT", path + "/binding", code=2204, json={
+        "rule_id": rule_id, "entry_url": "https://example.invalid/other", "entry_title": "另一季",
+    })
+    view = client.ok("GET", path + "?refresh=1")
+    assert view["status"] == "stale"
+    assert view["binding"]["entry_url"] == bound["binding"]["entry_url"]
+    assert view["episodes"] == bound["episodes"]
+
+
+def test_online_retry_bypasses_cache_and_old_player_cannot_save_to_new_rule(env, monkeypatch):
+    client, _ = env
+    anime_id, rule_id, _ = _setup(client)
+    path = f"/api/v1/online/animes/{anime_id}/episodes/ep-1"
+    client.ok("POST", path + "/resolve", json={})
+    calls = []
+
+    def fetch(url, **kwargs):
+        calls.append(url)
+        return fake_fetch(url, **kwargs)
+
+    monkeypatch.setattr(online_net, "fetch", fetch)
+    client.ok("POST", path + "/resolve", json={})
+    assert not calls
+    client.ok("POST", path + "/resolve", json={"refresh": True})
+    assert any(url.endswith("/ep/1") for url in calls)
+    client.err("PUT", path + "/progress", code=1003, http=409, json={
+        "rule_id": rule_id + 1, "position_ms": 30000, "duration_ms": 100000, "revision": 0,
+    })
+    assert client.ok("GET", f"/api/v1/online/animes/{anime_id}")["episodes"][0]["position_ms"] == 0
 
 
 def test_online_chapter_road_names(env):
@@ -463,6 +515,41 @@ def test_online_ssrf_token_and_playlist_rewrite(monkeypatch):
     rewritten = online_proxy.rewrite_playlist(playlist, "https://cdn.example/a/b.m3u8", payload)
     assert "key.bin" not in rewritten and "init.mp4" not in rewritten and "seg.ts" not in rewritten
     assert rewritten.count("/api/v1/online/play/") == 3
+
+
+def test_playlist_probe_checks_all_origins_and_deduplicates_dns(monkeypatch):
+    origins = []
+
+    def check(url):
+        origins.append(url)
+        if "bad.invalid" in url:
+            raise online_net.UnsafeURL("blocked")
+
+    body = b'#EXTM3U\n#EXTINF:5,\na.ts\n#EXTINF:5,\nb.ts\n#EXT-X-KEY:METHOD=AES-128,URI="https://bad.invalid/key"'
+    monkeypatch.setattr(online_net, "validate_url", check)
+    monkeypatch.setattr(online_net, "fetch", lambda url, **kw: FetchResult(200, {}, body, url))
+    with pytest.raises(online_net.UnsafeURL):
+        rule_engine.probe("https://cdn.example/index.m3u8", RULE)
+    assert origins == ["https://cdn.example/a.ts", "https://bad.invalid/key"]
+
+
+def test_online_proxy_retries_transient_segment_errors_only(monkeypatch):
+    statuses = [503, 200, 403]
+
+    def handler(request):
+        assert "range" not in request.headers
+        return httpx.Response(statuses.pop(0), stream=httpx.ByteStream(b"segment"))
+
+    async def check():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            for status in (200, 403):
+                response, _ = await online_proxy._request_following(client, "GET", "https://cdn.example/a.ts", {})
+                assert response.status_code == status
+                await response.aclose()
+
+    monkeypatch.setattr(online_net, "validate_url", lambda url: url)
+    asyncio.run(check())
+    assert not statuses
 
 
 def test_online_proxy_serves_hls_and_mp4(monkeypatch):

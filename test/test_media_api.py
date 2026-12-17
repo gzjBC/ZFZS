@@ -235,6 +235,28 @@ def test_mikan_versions_collection_and_cached_degradation(library, monkeypatch):
     assert c.ok("GET", prefix)["episodes"][0]["available"]
 
 
+def test_discover_sequel_uses_series_keyword_but_checks_external_id(library, monkeypatch):
+    c, _, _ = library
+    anime_id = _upsert_with_tags(
+        {"title": "续作测试 第二季", "status": "completed", "broadcast_start_date": "2023-09-29"}, [], "750012"
+    )
+    queries = []
+
+    def page(path, _limit, params=None):
+        if path == "/Home/Search":
+            queries.append(params["searchstr"])
+            if queries[-1] != "续作测试":
+                return "<html></html>"
+            return '<a href="/Home/Bangumi/10">续作测试</a><a href="/Home/Bangumi/11">续作测试 第二季</a>'
+        external = "750012" if path.endswith("/11") else "750011"
+        return f'<p>Bangumi番组计划链接：<a href="https://bgm.tv/subject/{external}">Bangumi</a></p>'
+
+    monkeypatch.setattr(mikan_search, "_prefix", page)
+    result = c.ok("POST", _prefix(anime_id) + "/source/discover")
+    assert queries[-2:] == ["续作测试 第二季", "续作测试"]
+    assert result["status"] == "matched" and result["mikan_id"] == 11
+
+
 def test_discover_binds_exact_external_id_among_seasons(library, monkeypatch):
     c, _, _ = library
     anime_id = _upsert_with_tags(

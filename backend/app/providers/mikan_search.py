@@ -8,6 +8,7 @@ from html.parser import HTMLParser
 import httpx
 
 from app.core.config import settings
+from app.services.title_match import series_keyword
 
 _SUBJECT_PATH = re.compile(r"/Home/Bangumi/([1-9][0-9]{0,8})/?", re.I)
 _COVER_MONTH = re.compile(r"/images/Bangumi/([0-9]{6})/")
@@ -83,7 +84,14 @@ def _prefix(path: str, limit: int, params: dict | None = None) -> str:
 def search(titles: list[str]) -> list[Candidate]:
     last_error = None
     succeeded = False
-    for title in titles:
+    # 有些站内索引只收录系列名。原名和译名均无结果时，再用系列名补查一次。
+    queries = list(titles)
+    for name in reversed(titles):
+        base = series_keyword(name)
+        if base not in queries:
+            queries.append(base)
+            break
+    for title in queries:
         try:
             html = _prefix("/Home/Search", 1_000_000, {"searchstr": title})
         except httpx.HTTPError as exc:
