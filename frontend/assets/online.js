@@ -159,6 +159,18 @@ export function mountOnline(root, {anime, request, apiBase, escape, onTrackUpdat
     if(toggle) toggle.textContent = collapsed ? "展开候选" : "收起";
   }
 
+  const VERDICT_LABEL = {smooth: "流畅", ok: "一般", slow: "偏卡", unknown: "未测"};
+
+  function probeText(item) {
+    const probe = item.probe;
+    if(!probe) return "";
+    if(!probe.ok) return " · 测速失败";
+    const parts = [`测速 ${probe.mbps} Mbps`];
+    if(probe.bitrate_mbps) parts.push(`码率 ${probe.bitrate_mbps} Mbps`);
+    parts.push(VERDICT_LABEL[probe.verdict] || "");
+    return " · " + parts.filter(Boolean).join(" · ");
+  }
+
   function renderResults(items, meta) {
     const box = $("[data-online-results]");
     if(!box) return;
@@ -177,9 +189,11 @@ export function mountOnline(root, {anime, request, apiBase, escape, onTrackUpdat
         const station = item.rule_name || ruleName(item.rule_id) || meta?.fallbackName || "";
         const score = item.score != null ? ` · 匹配 ${Math.round(item.score * 100)}%` : "";
         const note = item.note ? ` · ${item.note}` : "";
+        const speed = probeText(item);
+        const level = item.probe?.ok ? ` is-${item.probe.verdict}` : "";
         return `
-        <div class="online-result">
-          <div><strong>${escape(item.title)}</strong><small>${escape(station)}${score}${escape(note)} · ${escape(item.url)}</small></div>
+        <div class="online-result${level}">
+          <div><strong>${escape(item.title)}</strong><small>${escape(station)}${score}${escape(note)}${escape(speed)} · ${escape(item.url)}</small></div>
           <button class="btn btn-ghost btn-sm" type="button" data-online-pick="${index}">${item.rule_id ? "用这个" : "选择"}</button>
         </div>`;
       }).join("");
@@ -387,6 +401,37 @@ export function mountOnline(root, {anime, request, apiBase, escape, onTrackUpdat
     return false;
   }
 
+  async function probeCandidates(items) {
+    const head = items.slice(0, 4);
+    if(!head.length) return items;
+    status(`正在测速 ${head.length} 个来源（约 10~20 秒），挑最流畅的…`);
+    const probed = new Map();
+    try {
+      const data = await post("/online/probe", {
+        anime_id: anime.id,
+        items: head.map(item => ({rule_id: item.rule_id, url: item.url, title: item.title}))
+      }, {timeout: 150000});
+      if(signal.aborted) return items;
+      for(const row of data.results || []) probed.set(`${row.rule_id}|${row.url}`, row);
+    } catch(error) {
+      if(signal.aborted) return items;
+      status(`测速没跑通（${error.message || "请求失败"}），改按匹配度试播。`);
+      return items;
+    }
+    const enriched = items.map(item => ({...item, probe: probed.get(`${item.rule_id}|${item.url}`) || null}));
+    // 流畅的排前面，卡源垫底；同档内先看实测带宽，再看标题匹配度。
+    const rank = {smooth: 0, ok: 1, unknown: 2, slow: 3};
+    const level = item => (item.probe?.ok && rank[item.probe.verdict] != null ? rank[item.probe.verdict] : 2);
+    const head_sorted = enriched.slice(0, head.length).sort((a, b) => {
+      if(level(a) !== level(b)) return level(a) - level(b);
+      const speedA = a.probe?.mbps || 0;
+      const speedB = b.probe?.mbps || 0;
+      if(speedA !== speedB) return speedB - speedA;
+      return (b.score || 0) - (a.score || 0);
+    });
+    return [...head_sorted, ...enriched.slice(head.length)];
+  }
+
   async function autoFind() {
     const input = $("[data-online-keyword]");
     const keyword = (input?.value || "").trim() || String(anime.title || "").trim();
@@ -414,8 +459,13 @@ export function mountOnline(root, {anime, request, apiBase, escape, onTrackUpdat
         return;
       }
       const alive = (data.groups || []).filter(group => group.ok).length;
-      status(`共 ${alive} 个站点有结果、${usable.length} 个候选，正在依次试播…`);
-      await autoChain(usable);
+      status(`共 ${alive} 个站点有结果、${usable.length} 个候选，先测速再挑源…`);
+      const ranked = await probeCandidates(usable);
+      if(signal.aborted) return;
+      renderResults(ranked, {title: "自动找源"});
+      const smooth = ranked.filter(item => item.probe?.ok && item.probe.verdict === "smooth").length;
+      status(smooth ? `测速完成，${smooth} 个来源标为流畅，正在试播…` : "测速完成，没有特别流畅的源，按顺序试播…");
+      await autoChain(ranked);
     } catch(error) {
       if(signal.aborted) return;
       renderResults([]);

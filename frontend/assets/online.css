@@ -25,6 +25,9 @@
 .online-result > div{min-width:0}
 .online-results__head .btn{height:26px;padding:0 10px;font-size:12px}
 .online-results.is-collapsed .online-result{display:none}
+.online-result.is-smooth{border-left:3px solid #34d399}
+.online-result.is-ok{border-left:3px solid #fbbf24}
+.online-result.is-slow{border-left:3px solid #f87171;opacity:.9}
 
 .online-bound{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 12px;margin-bottom:14px;border-radius:var(--r-sm);background:var(--surface-2);border:1px solid var(--border-soft)}
 .online-bound__text{font-size:13px;color:var(--text-2);min-width:0;overflow-wrap:anywhere}

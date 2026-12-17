@@ -6,6 +6,7 @@ import ipaddress
 import re
 import socket
 from dataclasses import dataclass
+from time import monotonic
 from urllib.parse import urljoin, urlsplit
 
 import httpx
@@ -133,6 +134,92 @@ def fetch(
     except httpx.HTTPError as exc:
         raise UpstreamError(f"上游请求失败：{exc}") from exc
     raise UpstreamError("重定向次数过多")
+
+
+@dataclass(slots=True)
+class SpeedResult:
+    """一次只读测速的结果；mbps 是从首字节起算的实测吞吐。"""
+
+    ok: bool
+    mbps: float = 0.0
+    latency_ms: int = 0
+    bytes_read: int = 0
+    total_bytes: int = 0
+    status: int = 0
+    error: str = ""
+
+
+def _payload_size(headers: httpx.Headers) -> int:
+    """取响应代表的对象总大小：优先 Content-Range 的 total，其次 Content-Length。"""
+    content_range = headers.get("content-range", "")
+    if "/" in content_range:
+        tail = content_range.rsplit("/", 1)[1].strip()
+        if tail.isdigit():
+            return int(tail)
+    length = headers.get("content-length", "").strip()
+    return int(length) if length.isdigit() else 0
+
+
+def measure(
+    url: str,
+    *,
+    headers: dict[str, str] | None = None,
+    budget_bytes: int = 600_000,
+    timeout: float = 8.0,
+    follow: int = 3,
+) -> SpeedResult:
+    """只读测速：读完预算字节就断开，返回首字节延迟与吞吐。
+
+    不做整段下载，目的是用很小的流量判断这条源在当前网络下够不够播，
+    所以结果用于排序和淘汰，不作为带宽承诺。
+    """
+    current = url
+    started = monotonic()
+    try:
+        with httpx.Client(timeout=timeout, follow_redirects=False) as client:
+            for hop in range(follow + 1):
+                validate_url(current)
+                request_headers = dict(headers or {})
+                request_headers["Range"] = f"bytes=0-{budget_bytes - 1}"
+                with client.stream("GET", current, headers=request_headers) as response:
+                    if response.status_code in _REDIRECTS:
+                        location = response.headers.get("location")
+                        if not location or hop == follow:
+                            return SpeedResult(False, status=response.status_code, error="重定向次数过多")
+                        current = urljoin(str(response.url), location)
+                        continue
+                    if response.status_code >= 400:
+                        return SpeedResult(
+                            False, status=response.status_code, error=f"HTTP {response.status_code}"
+                        )
+                    first_at: float | None = None
+                    whole = _payload_size(response.headers)
+                    total = 0
+                    for chunk in response.iter_bytes():
+                        if first_at is None:
+                            first_at = monotonic()
+                        total += len(chunk)
+                        if total >= budget_bytes or monotonic() - started > timeout:
+                            break
+                    finished = monotonic()
+                    if first_at is None or total == 0:
+                        return SpeedResult(False, status=response.status_code, error="没有收到数据")
+                    window = max(finished - first_at, 0.05)
+                    return SpeedResult(
+                        True,
+                        mbps=round(total * 8 / window / 1_000_000, 2),
+                        latency_ms=int((first_at - started) * 1000),
+                        bytes_read=total,
+                        total_bytes=whole,
+                        status=response.status_code,
+                    )
+    except httpx.TimeoutException:
+        return SpeedResult(False, error="测速超时")
+    except UnsafeURL as exc:
+        return SpeedResult(False, error=str(exc))
+    except httpx.HTTPError as exc:
+        return SpeedResult(False, error=f"测速失败：{exc}")
+    return SpeedResult(False, error="重定向次数过多")
 
 
 def decode_bytes(content: bytes) -> str:

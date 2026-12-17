@@ -37,6 +37,17 @@ class SearchAllIn(BaseModel):
     limit: int = Field(default=6, ge=1, le=20)
 
 
+class ProbeItem(BaseModel):
+    rule_id: int = Field(ge=1)
+    url: str = Field(min_length=1, max_length=2048)
+    title: str = Field(default="", max_length=200)
+
+
+class ProbeIn(BaseModel):
+    anime_id: int = Field(ge=1)
+    items: list[ProbeItem] = Field(min_length=1, max_length=8)
+
+
 class BindingIn(BaseModel):
     rule_id: int = Field(ge=1)
     entry_url: str = Field(min_length=1, max_length=2048)
@@ -164,6 +175,23 @@ def search_all_rules(
 ):
     enforce(f"online-search-all:{user.id}", settings.online_rate_limit)
     return ok(online.search_all(db, user.id, payload.keyword, limit=payload.limit))
+
+
+@router.post("/probe")
+def probe_sources(
+    payload: ProbeIn,
+    user: User = Depends(viewer),
+    db: Session = Depends(get_db),
+):
+    enforce(f"online-probe:{user.id}", settings.online_rate_limit)
+    return ok(
+        online.probe_sources(
+            db,
+            user.id,
+            payload.anime_id,
+            [item.model_dump() for item in payload.items],
+        )
+    )
 
 
 @router.put("/animes/{anime_id}/binding")

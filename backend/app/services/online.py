@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import json
+import re
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from time import monotonic
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 
 from sqlalchemy.orm import Session
 
@@ -27,6 +28,11 @@ _RESOLVE_CACHE: dict[tuple[int, int, int, str, int, str], tuple[float, dict]] = 
 _RESOLVE_GLOBAL = threading.BoundedSemaphore(8)
 _RESOLVE_USERS: dict[int, threading.BoundedSemaphore] = {}
 _RESOLVE_USERS_LOCK = threading.Lock()
+# 测速结果缓存：同一条目重复点击不该再等一轮网络；失败结果缓存短一些。
+_PROBE_CACHE: dict[tuple[int, str], tuple[float, dict]] = {}
+_PROBE_CACHE_LOCK = threading.Lock()
+_PROBE_TTL_OK = 600
+_PROBE_TTL_FAIL = 120
 
 
 def _resolve_enter(user_id: int) -> bool:
@@ -321,6 +327,202 @@ def _chapters(rule: dict, entry_url: str) -> dict:
         return data
     except (online_net.UpstreamError, online_net.UnsafeURL, rule_engine.RuleError) as exc:
         raise _net_error(exc) from exc
+
+
+_HLS_STREAM_INF = re.compile(r"#EXT-X-STREAM-INF:([^\r\n]*)[\r\n]+([^#\r\n]+)")
+_HLS_BANDWIDTH = re.compile(r"BANDWIDTH=(\d+)")
+_HLS_SEGMENT = re.compile(r"#EXTINF:([\d.]+)[^\r\n]*[\r\n]+([^#\r\n]+)")
+
+
+def _first_episode(chapters: dict) -> dict | None:
+    for road in chapters.get("roads") or []:
+        for episode in road.get("episodes") or []:
+            if episode.get("url"):
+                return episode
+    return None
+
+
+def _media_url(normalized: dict, episode: dict) -> str:
+    """只读地把分集页解析成媒体直链：不签发播放 token，也不碰绑定状态。"""
+    try:
+        page = online_net.fetch(
+            str(episode.get("url") or ""), headers=online_net.default_headers(normalized)
+        )
+        if page.status >= 400:
+            raise online_net.UpstreamError("分集页请求失败", status=page.status)
+    except (online_net.UpstreamError, online_net.UnsafeURL) as exc:
+        raise _net_error(exc) from exc
+
+    candidates = rule_engine.extract_video_candidates(normalized, page.content, page.url)
+    if not candidates:
+        for _ in range(2):
+            candidates = embed_resolver.candidates(page.content, page.url, normalized)
+            if candidates:
+                break
+    for url, _source in candidates:
+        try:
+            if rule_engine.probe(url, normalized):
+                return url
+        except (online_net.UnsafeURL, online_net.UpstreamError):
+            continue
+    raise AppError(errors.ONLINE_RESOLVE_FAILED, "未找到播放地址")
+
+
+def _speed_target(normalized: dict, media_url: str) -> tuple[str, float]:
+    """挑一个分片来测速，返回（分片地址, 该分片标称时长）；非 HLS 直接测自身。"""
+    if not online_net.is_hls_url(media_url):
+        return media_url, 0.0
+    headers = online_net.default_headers(normalized)
+    playlist = online_net.fetch(media_url, headers=headers, max_bytes=800_000)
+    text = online_net.decode_text(playlist)
+    base = playlist.url
+    variants: list[tuple[int, str]] = []
+    for match in _HLS_STREAM_INF.finditer(text):
+        bandwidth = _HLS_BANDWIDTH.search(match.group(1))
+        if bandwidth:
+            variants.append((int(bandwidth.group(1)), urljoin(base, match.group(2).strip())))
+    if variants:
+        # 用最高码率变体判：播放器稳定后会往最高档升，最高档扛不住才会卡。
+        variants.sort(reverse=True)
+        child = online_net.fetch(variants[0][1], headers=headers, max_bytes=800_000)
+        text = online_net.decode_text(child)
+        base = child.url
+    segments = _HLS_SEGMENT.findall(text)
+    # 跳过第一片：不少源站第一片是片头或短广告，码率不代表正片。
+    pick = segments[1] if len(segments) > 1 else (segments[0] if segments else None)
+    if not pick:
+        return base, 0.0
+    try:
+        duration = float(pick[0])
+    except ValueError:
+        duration = 0.0
+    return urljoin(base, pick[1].strip()), duration
+
+
+def _verdict(mbps: float, ratio: float | None) -> str:
+    """判流畅度：码率比值和实测吞吐都要够，避免低码率清单把结果拉虚。
+
+    部分源站把 1080p 转成了很低的实际码率，单看比值会一律判流畅，
+    所以额外要求绝对吞吐达标；没有码率（mp4 直链）时只看吞吐。
+    """
+    if ratio is None:
+        if mbps >= 12:
+            return "smooth"
+        if mbps >= 4:
+            return "ok"
+        return "slow"
+    if ratio >= 2.5 and mbps >= 3:
+        return "smooth"
+    if ratio >= 1.2 and mbps >= 1.5:
+        return "ok"
+    return "slow"
+
+
+def _probe_result(row: OnlineRule | None, title: str, entry_url: str, error: str = "") -> dict:
+    return {
+        "rule_id": row.id if row else 0,
+        "rule_name": row.name if row else "",
+        "title": title,
+        "url": entry_url,
+        "ok": False,
+        "kind": "",
+        "mbps": 0.0,
+        "latency_ms": 0,
+        "bitrate_mbps": None,
+        "ratio": None,
+        "verdict": "unknown",
+        "error": error,
+        "elapsed_ms": 0,
+    }
+
+
+def _probe_one(row: OnlineRule, normalized: dict, title: str, entry_url: str) -> dict:
+    started = monotonic()
+    result = _probe_result(row, title, entry_url)
+    try:
+        episode = _first_episode(_chapters(normalized, entry_url))
+        if episode is None:
+            raise AppError(errors.ONLINE_RESOLVE_FAILED, "没有读到分集")
+        media_url = _media_url(normalized, episode)
+        target, duration = _speed_target(normalized, media_url)
+        speed = online_net.measure(target, headers=online_net.default_headers(normalized))
+        if not speed.ok:
+            result["error"] = speed.error or "测速失败"
+            return result
+        bitrate = None
+        if duration > 0 and speed.total_bytes > 0:
+            bitrate = round(speed.total_bytes * 8 / duration / 1_000_000, 2)
+        ratio = round(speed.mbps / bitrate, 2) if bitrate else None
+        result.update(
+            {
+                "ok": True,
+                "kind": "hls" if online_net.is_hls_url(media_url) else "mp4",
+                "mbps": speed.mbps,
+                "latency_ms": speed.latency_ms,
+                "bitrate_mbps": bitrate,
+                "ratio": ratio,
+                "verdict": _verdict(speed.mbps, ratio),
+            }
+        )
+    except AppError as exc:
+        result["error"] = exc.message
+    except (online_net.UpstreamError, online_net.UnsafeURL, rule_engine.RuleError) as exc:
+        result["error"] = _net_error(exc).message
+    except Exception:  # noqa: BLE001 - 单条测速异常不能拖垮整批
+        result["error"] = "测速执行异常"
+    finally:
+        result["elapsed_ms"] = int((monotonic() - started) * 1000)
+    return result
+
+
+def probe_sources(db: Session, user_id: int, anime_id: int, items: list, *, limit: int = 6) -> dict:
+    """给自动找源的候选做只读测速：解出首集直链 → 抓一个分片 → 算带宽与码率比。
+
+    全程不写绑定、不签发播放 token，单条失败只影响自己；结果用于排序和淘汰卡源。
+    """
+    _anime_checked(db, anime_id)
+    rows, _total = repo.rules(db, user_id, 1, 200)
+    by_id = {row.id: row for row in rows}
+    results: list[dict] = []
+    jobs: list[tuple[OnlineRule, dict, str, str]] = []
+    for raw in items[:limit]:
+        try:
+            rule_id = int(raw.get("rule_id") or 0)
+        except (TypeError, ValueError):
+            continue
+        title = str(raw.get("title") or "")
+        entry_url = str(raw.get("url") or "")
+        if not entry_url:
+            continue
+        cached = _PROBE_CACHE.get((rule_id, entry_url))
+        if cached and cached[0] > monotonic():
+            results.append(dict(cached[1]))
+            continue
+        row = by_id.get(rule_id)
+        if row is None or not row.enabled:
+            results.append(_probe_result(row, title, entry_url, "规则不可用"))
+            continue
+        try:
+            normalized, compat = _rule_config(row)
+        except AppError as exc:
+            results.append(_probe_result(row, title, entry_url, exc.message))
+            continue
+        if compat == "L3":
+            results.append(_probe_result(row, title, entry_url, "该规则本期不支持"))
+            continue
+        jobs.append((row, normalized, title, entry_url))
+
+    if jobs:
+        def run(job: tuple[OnlineRule, dict, str, str]) -> dict:
+            row = _probe_one(*job)
+            ttl = _PROBE_TTL_OK if row.get("ok") else _PROBE_TTL_FAIL
+            with _PROBE_CACHE_LOCK:
+                _PROBE_CACHE[(row["rule_id"], row["url"])] = (monotonic() + ttl, row)
+            return row
+
+        with ThreadPoolExecutor(max_workers=min(4, len(jobs))) as pool:
+            results.extend(pool.map(run, jobs))
+    return {"anime_id": anime_id, "results": results}
 
 
 def _binding_summary(row: OnlineBinding, rule: OnlineRule | None) -> dict:

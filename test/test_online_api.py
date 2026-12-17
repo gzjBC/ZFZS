@@ -12,7 +12,7 @@ import pytest
 from app.core.config import settings
 from app.core.errors import AppError
 from app.providers import embed_resolver, maccms, rule_engine
-from app.services import online_net, online_proxy
+from app.services import online, online_net, online_proxy
 from app.services.online_net import FetchResult
 from conftest import TEST_DB, Client, create_anime, new_user
 
@@ -640,6 +640,106 @@ def _ts_stream(count=64):
     """构造一串同步字节对齐的假 TS 包。"""
     packet = b"\x47" + b"\x00" * 187
     return packet * count
+
+
+def test_online_probe_measures_highest_variant_and_flags_slow(env, monkeypatch):
+    client, _ = env
+    anime_id, rule_id, _bound = _setup(client)
+
+    master = (
+        b"#EXTM3U\n"
+        b"#EXT-X-STREAM-INF:BANDWIDTH=3000000,RESOLUTION=1920x1080\nhi.m3u8\n"
+        b"#EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360\nlo.m3u8\n"
+    )
+    media = b"#EXTM3U\n#EXTINF:6.0,\nseg1.ts\n#EXTINF:6.0,\nseg2.ts\n"
+    variants: list[str] = []
+
+    def fetch(url, **kwargs):
+        if url.endswith("master.m3u8"):
+            return FetchResult(200, {"content-type": "application/vnd.apple.mpegurl"}, master, url)
+        if url.endswith("lo.m3u8") or url.endswith("hi.m3u8"):
+            variants.append(url)
+            return FetchResult(200, {"content-type": "application/vnd.apple.mpegurl"}, media, url)
+        if url.endswith("/ep/1"):
+            return FetchResult(
+                200,
+                {"content-type": "text/html; charset=utf-8"},
+                b'<html><body><video src="https://cdn.example/master.m3u8"></video></body></html>',
+                url,
+            )
+        return fake_fetch(url, **kwargs)
+
+    monkeypatch.setattr(online_net, "fetch", fetch)
+    measured: dict[str, str] = {}
+
+    def measure(url, **kwargs):
+        measured["url"] = url
+        return online_net.SpeedResult(
+            True, mbps=1.2, latency_ms=120, bytes_read=600_000, total_bytes=1_000_000, status=206
+        )
+
+    monkeypatch.setattr(online_net, "measure", measure)
+
+    probed = client.ok(
+        "POST",
+        "/api/v1/online/probe",
+        json={
+            "anime_id": anime_id,
+            "items": [
+                {"rule_id": rule_id, "url": "https://example.invalid/anime/1", "title": "在线测试番"}
+            ],
+        },
+    )
+    row = probed["results"][0]
+    assert row["ok"] is True and row["kind"] == "hls" and row["rule_id"] == rule_id
+    # 1MB / 6s ≈ 1.33 Mbps 码率，实测 1.2 Mbps → 比值 0.9，判为卡源。
+    assert abs(row["bitrate_mbps"] - 1.33) < 0.02
+    assert abs(row["ratio"] - 0.9) < 0.05
+    assert row["verdict"] == "slow"
+    # 测的是最高码率变体的第二片：播放器稳定后会升到最高档。
+    assert measured["url"] == "https://cdn.example/seg2.ts"
+    assert any(url.endswith("hi.m3u8") for url in variants)
+    assert not any(url.endswith("lo.m3u8") for url in variants)
+
+
+def test_online_verdict_needs_both_ratio_and_throughput():
+    # 低码率清单（0.38 Mbps 的分片 + 15 倍余量）不能算流畅，绝对吞吐也要够。
+    assert online._verdict(5.9, 15.0) == "smooth"
+    assert online._verdict(1.2, 15.0) == "slow"
+    assert online._verdict(2.0, 1.4) == "ok"
+    assert online._verdict(3.0, 2.6) == "smooth"
+    assert online._verdict(1.4, 2.6) == "slow"
+    # mp4 直链没有码率，只看实测吞吐。
+    assert online._verdict(10.8, None) == "ok"
+    assert online._verdict(0.8, None) == "slow"
+
+
+def test_online_probe_isolates_disabled_rule(env, monkeypatch):
+    client, _ = env
+    anime_id, rule_id, _bound = _setup(client)
+    client.ok("PATCH", f"/api/v1/online/rules/{rule_id}", json={"enabled": False})
+    calls: list[str] = []
+
+    def measure(url, **kwargs):
+        calls.append(url)
+        raise AssertionError("停用的规则不应该产生任何测速请求")
+
+    monkeypatch.setattr(online_net, "measure", measure)
+
+    probed = client.ok(
+        "POST",
+        "/api/v1/online/probe",
+        json={
+            "anime_id": anime_id,
+            "items": [
+                {"rule_id": rule_id, "url": "https://example.invalid/anime/1", "title": "在线测试番"}
+            ],
+        },
+    )
+    row = probed["results"][0]
+    assert row["ok"] is False and row["error"] == "规则不可用"
+    assert row["verdict"] == "unknown"
+    assert calls == []
 
 
 def test_online_probe_rejects_image_obfuscated_playlist(monkeypatch):
