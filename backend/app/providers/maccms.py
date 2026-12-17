@@ -31,6 +31,8 @@ _SNIFF = re.compile(r"https?://[^\"'\\\s<>]+?\.(?:m3u8|mp4)(?:\?[^\"'\\\s<>]*)?"
 _PLAYLIST_KEYS = ("m3u8", "mp4")
 # 解析页模板里自带的演示流，不是这一集的地址。
 _DEMO_HOSTS = ("test-streams.mux.dev", "bitdash", "bitmovin", "dash.akamaized.net", "demo.unified-streaming")
+# 解析页常带贴片广告，这些词出现在 URL 里基本不是正片。
+_AD_HINTS = ("/mkt/", "/ads/", "/advert", "tvc", "banner", "promo", "trailer", "preview", "guanggao")
 
 
 def supports(html: str) -> bool:
@@ -120,6 +122,16 @@ def _is_media(value: str) -> bool:
     return path.endswith((".m3u8", ".mp4"))
 
 
+def _looks_like_address(value: str) -> bool:
+    """判断 encrypt 明文是否真的是「地址」。
+
+    网盘点播线路会把网盘文件 ID 塞进 url（如 `tos-cn-i-xxx/8f85...`），
+    拼成页面地址必然 404，不该当候选浪费一次探测。
+    """
+    text = value.strip()
+    return text.startswith(("http://", "https://", "//", "/", "./", "../"))
+
+
 def _sniff_media(text: str) -> list[str]:
     """从解析页里嗅出可播地址，保持出现顺序去重（跳过播放器自带的演示流）。"""
     found: list[str] = []
@@ -132,6 +144,32 @@ def _sniff_media(text: str) -> list[str]:
         if any(key in lowered for key in _PLAYLIST_KEYS) and item not in found:
             found.append(item)
     return found
+
+
+def _looks_like_ad(url: str) -> bool:
+    lowered = url.lower()
+    return any(hint in lowered for hint in _AD_HINTS)
+
+
+def _same_site(url: str, *hosts: str) -> bool:
+    host = (urlsplit(url).hostname or "").lower()
+    if not host:
+        return False
+    return any(host == base or host.endswith("." + base) for base in hosts if base)
+
+
+def _usable_parse_media(url: str, page_url: str, parser_url: str) -> bool:
+    """解析页里的媒体能否当这一集的正片。
+
+    贴片广告几乎都是跨域 mp4（如 consumer.huawei.com/.../tvc-video.mp4），
+    而正片即使跨域也多为 m3u8。所以跨域 mp4 和带广告特征的地址一律不采纳：
+    宁可这条线路解析失败让上层换源，也不要播出错误的内容。
+    """
+    if _looks_like_ad(url):
+        return False
+    if urlsplit(url).path.lower().endswith(".m3u8"):
+        return True
+    return _same_site(url, urlsplit(page_url).hostname or "", urlsplit(parser_url).hostname or "")
 
 
 def candidates(
@@ -180,7 +218,8 @@ def candidates(
 
     # encrypt=1 的 url 就是明文真地址，优先级最高；解析接口只作补充。
     if encrypt in ("1", ""):
-        add(media_url, "maccms:direct")
+        if _looks_like_address(media_url):
+            add(media_url, "maccms:direct")
     else:
         # encrypt=2 里有一部分只是 base64 包过的明文，能还原就不必绕解析接口。
         plain = decode_encrypted(raw_url)
@@ -194,6 +233,8 @@ def candidates(
                     page = None
                 if page is not None:
                     for item in _sniff_media(online_net.decode_text(page)):
+                        if _looks_like_ad(item):
+                            continue
                         add(item, "maccms:direct")
 
     if not parse or parse == "/":
@@ -212,6 +253,8 @@ def candidates(
         return resolved
     text = online_net.decode_text(page)
     for item in _sniff_media(text):
+        if not _usable_parse_media(item, page.url, target):
+            continue
         add(item, "maccms:parse")
     add(target, "maccms:parse")
     return resolved

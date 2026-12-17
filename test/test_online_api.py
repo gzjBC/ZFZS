@@ -366,6 +366,72 @@ def test_maccms_candidates_follow_parse_interface(monkeypatch):
     ]
 
 
+def test_maccms_parse_page_drops_cross_site_ad_mp4(monkeypatch):
+    """解析页里的跨域 mp4 多半是贴片广告：宁可这条线路失败，也不能播错内容。"""
+    monkeypatch.setattr(online_net, "validate_url", lambda url: url)
+    page_html = (
+        '<script>var player_aaaa={"flag":"play","encrypt":2,"from":"cyfunC",'
+        '"url":"%s"}</script>' % quote("https://www.cyfz.org/vodplay/abc/def", safe=":/")
+    )
+    config = 'MacPlayerConfig.player_list={"cyfunC":{"show":"C","ps":"1","parse":"https://player.example/ec.php?url="}};'
+    ad = "https://consumer.huawei.com/content/dam/huawei-cbg-site/cn/mkt/pdp/phones/mate50-pro/video/tvc-video.mp4"
+    real = "https://v.cdn-other.example/2026/jojo/ep1/index.m3u8"
+
+    def fetch(url, headers=None):
+        if "playerconfig.js" in url:
+            return FetchResult(200, {"content-type": "text/javascript"}, config.encode(), url)
+        if url.startswith("https://player.example/ec.php"):
+            body = '<div><video src="%s"></video><script>var h="%s";</script></div>' % (ad, real)
+            return FetchResult(200, {"content-type": "text/html"}, body.encode(), url)
+        return FetchResult(404, {}, b"", url)
+
+    found = maccms.candidates(page_html, "https://www.cyfz.org/vodplay/1-1-1.html", {}, fetch=fetch)
+    urls = [url for url, _source in found]
+    assert ad not in urls
+    assert (real, "maccms:parse") in found
+
+
+def test_maccms_parse_page_only_ads_yields_no_media(monkeypatch):
+    """解析页里只有广告时，不把广告当候选。"""
+    monkeypatch.setattr(online_net, "validate_url", lambda url: url)
+    page_html = (
+        '<script>var player_aaaa={"flag":"play","encrypt":1,"from":"cyfunC",'
+        '"url":"%68%74%74%70%73%3A%2F%2Fwww.cyfz.org%2Fvodplay%2Fabc"}</script>'
+    )
+    config = 'MacPlayerConfig.player_list={"cyfunC":{"show":"C","ps":"1","parse":"https://player.example/ec.php?url="}};'
+    ad = "https://consumer.huawei.com/content/dam/huawei-cbg-site/cn/mkt/pdp/phones/mate50-pro/video/tvc-video.mp4"
+
+    def fetch(url, headers=None):
+        if "playerconfig.js" in url:
+            return FetchResult(200, {"content-type": "text/javascript"}, config.encode(), url)
+        if url.startswith("https://player.example/ec.php"):
+            body = '<script>var ad="%s";</script>' % ad
+            return FetchResult(200, {"content-type": "text/html"}, body.encode(), url)
+        return FetchResult(404, {}, b"", url)
+
+    found = maccms.candidates(page_html, "https://www.cyfz.org/vodplay/1-1-1.html", {}, fetch=fetch)
+    assert all(url != ad for url, _source in found)
+
+
+def test_maccms_netdisk_id_is_not_a_direct_candidate(monkeypatch):
+    """网盘线路把文件 ID 放在 url 里（tos-cn-i-xxx/uuid），拼成页面地址只会 404。"""
+    monkeypatch.setattr(online_net, "validate_url", lambda url: url)
+    page_html = (
+        '<script>var player_aaaa={"flag":"play","encrypt":1,"from":"cyfunW",'
+        '"url":"%74%6F%73%2D%63%6E%2D%69%2D%34%68%62%6B%66%74%34%34%62%6D%2F%38%66%38%35"}'
+        "</script>"
+    )
+    config = 'MacPlayerConfig.player_list={"cyfunW":{"show":"W1","ps":"1","parse":"https://player.example/ec.php?url="}};'
+
+    def fetch(url, headers=None):
+        if "playerconfig.js" in url:
+            return FetchResult(200, {"content-type": "text/javascript"}, config.encode(), url)
+        return FetchResult(404, {}, b"", url)
+
+    found = maccms.candidates(page_html, "https://www.cyfz.org/vodplay/1-1-1.html", {}, fetch=fetch)
+    assert all(source != "maccms:direct" for _url, source in found)
+
+
 def _encrypt2_page(target: str, from_key: str = "ndx") -> str:
     """造一条 encrypt=2 + base64(escape(明文)) 的播放页，形态与 7sefun 一致。"""
     encoded = base64.b64encode(quote(target, safe=":/").encode("utf-8")).decode("ascii")
