@@ -266,6 +266,17 @@ a{color:inherit;text-decoration:none}
 .result-count{font-size:13.5px;color:var(--text-3)}
 .result-count b{color:var(--text-2)}
 .lib-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:16px}
+/* 新番页：按放送星期分组，每组一个独立区块，避免整季 180 部平铺成一堆 */
+.day-block{margin-top:22px}
+.day-block:first-of-type{margin-top:14px}
+.day-head{display:flex;align-items:baseline;gap:10px;margin-bottom:12px;padding-bottom:8px;border-bottom:1px solid var(--border-soft)}
+.day-head h3{font-size:15.5px;font-weight:650;color:var(--text);margin:0;letter-spacing:.02em}
+.day-head .day-count{font-size:12.5px;color:var(--text-3)}
+.day-head .day-today{font-size:11px;font-weight:600;color:var(--primary-2);background:var(--primary-dim);border-radius:999px;padding:2px 8px}
+.day-block.is-today .day-head{border-bottom-color:var(--primary)}
+.day-block.is-today .day-head h3{color:var(--primary-2)}
+.day-empty{font-size:12.5px;color:var(--text-3);padding:4px 0 2px}
+.day-note{font-size:12.5px;color:var(--text-3);margin:0 0 4px}
 .track-btn{width:100%;height:34px;border-radius:var(--r-sm);font-size:13px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:6px;transition:all .18s;border:1px solid var(--primary);cursor:pointer}
 .track-btn.add{background:var(--primary-dim);color:var(--primary-2)}
 .track-btn.add:hover{background:var(--primary);color:#fff}
@@ -941,17 +952,29 @@ async function loadPage(path, q){
         updatedAt:data.data_updated_at, animes:[...watching,...updates,...[main].filter(Boolean),...subs,...airing,...done,...hot,...airingWeek.flatMap(c=>c.items)]};
     }
     case "/anime/all": {
+      /* 每页 24 条 = 桌面 6 列的整数倍，最后一页不留半行空位 */
       const [list, filters] = await Promise.all([
-        API.animes(queryFields(q, ["q","type","tag","year","status","format","sort","page"])), API.filters()
+        API.animes({...queryFields(q, ["q","type","tag","year","status","format","sort","page"]), page_size: 24}), API.filters()
       ]);
       return {list, filters, animes:list.items.map(animeView), updatedAt:list.data_updated_at};
     }
     case "/anime/season": {
-      const [list, seasons] = await Promise.all([API.season(queryFields(q, ["season","page"])), API.seasons()]);
-      return {list, seasons, animes:list.items.map(animeView), updatedAt:list.data_updated_at};
+      /* 新番页按放送星期分组展示，一次把整季拉全（接口单页上限 100，一季约 180 部要两页） */
+      const first = await API.season({season: q.get("season") || "", page: 1, page_size: 100});
+      let items = first.items || [];
+      const rest = [];
+      for (let p = 2; p <= Math.ceil((first.total || 0) / 100); p++) rest.push(p);
+      if (rest.length) {
+        const more = await Promise.all(rest.map(p => API.season({season: first.season, page: p, page_size: 100})));
+        more.forEach(part => { items = items.concat(part.items || []); });
+      }
+      const seasons = await API.seasons();
+      return {list: {...first, items, page: 1, page_size: items.length}, seasons,
+        animes: items.map(animeView), updatedAt: first.data_updated_at};
     }
     case "/me/watching": {
-      const [list, stats] = await Promise.all([API.tracks(queryFields(q, ["status","q","sort","page"])), API.stats()]);
+      /* 每页 24 条 = 桌面 6 列的整数倍，最后一页不留半行空位 */
+      const [list, stats] = await Promise.all([API.tracks({...queryFields(q, ["status","q","sort","page"]), page_size: 24}), API.stats()]);
       return {list, stats, animes:list.items.map(trackView)};
     }
     case "/me/completed": {
@@ -1396,30 +1419,55 @@ function renderHome(){
   return h;
 }
 /* ================= 新番页 /anime/season ================= */
+/* 按「放送星期」分组：周一…周日各一块，排期未知 / 星期值非法的统一归到「其它」。
+   整季一次性拉全，不再分页——分组后分页会把同一天切到两页，反而看不出排期。
+   server 模式必须用接口返回的列表（pageData.animes），不能用本地演示数组。 */
 function renderSeason(q){
   const server = pageData.list;
   const season = server?.season ?? (q.get("season") || currentSeason());
-  const page = server?.page ?? Math.max(1, +(q.get("page")||1));
   const isCurrent = season === currentSeason();
-  const base = server ? ANIME : ANIME.filter(a => seasonOf(a.startDate) === season && !(isCurrent && a.status === "stalled"))
-    .sort((a,b)=> b.startDate.localeCompare(a.startDate));
-  const per = server?.page_size ?? 20;
-  const list = server ? base : base.slice((page-1)*per, page*per);
-  const total = server?.total ?? base.length;
+  const all = server
+    ? (pageData.animes || [])
+    : ANIME.filter(a => seasonOf(a.startDate) === season && !(isCurrent && a.status === "stalled"))
+        .sort((a,b)=> (b.startDate||"").localeCompare(a.startDate||""));
+  const days = [1,2,3,4,5,6,7].map(wd => ({weekday: wd, label: WEEK_CN[wd], items: []}));
+  const other = {weekday: 0, label: "其它", items: []};
+  all.forEach(a => {
+    const wd = Number(a.weekday);
+    if(Number.isInteger(wd) && wd >= 1 && wd <= 7) days[wd-1].items.push(a);
+    else other.items.push(a);
+  });
+  /* 组内先按放送时刻升序（没有时刻的排后面），再按标题，避免同一天里顺序随机 */
+  const byTime = (a,b) => {
+    const ta = a.time || "99:99", tb = b.time || "99:99";
+    return ta === tb ? String(a.title||"").localeCompare(String(b.title||""), "zh") : ta.localeCompare(tb);
+  };
+  days.forEach(d => d.items.sort(byTime));
+  other.items.sort(byTime);
+  const today = new Date().getDay() || 7;
+  const groups = days.filter(d => d.items.length).concat(other.items.length ? [other] : []);
   const options = pageData.seasons ? [pageData.seasons.current, ...pageData.seasons.items.map(s=>s.season), season] : seasonOptions();
   const opts = [...new Set(options)].map(s=>`<option value="${esc(s)}" ${s===season?"selected":""}>${seasonLabel(s)}</option>`).join("");
+  const blocks = groups.map(g => {
+    const isToday = g.weekday === today;
+    return `<section class="day-block${isToday?" is-today":""}">
+      <div class="day-head"><h3>${esc(g.label)}</h3>
+        ${isToday?'<span class="day-today">今天</span>':""}
+        <span class="day-count">${g.items.length} 部</span></div>
+      <div class="lib-grid">${g.items.map(coverCard).join("")}</div>
+    </section>`;
+  }).join("");
   return `<section class="view"><div class="wrap">
     <div class="page-head"><div><h1>新番 · ${seasonLabel(season)}</h1>
-      <p>按「放送开始日」归属季度：所选季度开播的番剧（放送中 / 已定档未放送 / 已完结 / 状态待确认）</p></div>
+      <p>按「放送星期」分组，同一天内按放送时刻排列；排期未知的番统一归到「其它」</p></div>
       <div style="display:flex;gap:10px;align-items:center">
         <select class="select" id="seasonSel">${opts}</select>
         <a class="btn btn-ghost btn-sm" data-go="/anime/all" style="height:40px">全部番剧</a></div></div>
     ${freshBar()}
-    ${list.length ? `<div class="lib-grid" style="margin-top:18px">${list.map(coverCard).join("")}</div>`
+    ${groups.length ? `<div class="day-note">本季共 ${all.length} 部，按放送日分 ${groups.length} 组</div>${blocks}`
       : `<div class="empty" style="margin-top:18px"><h4>该季度暂无番剧数据</h4>
         <p>换一个季度看看，或到全部番剧页检索</p>
         <button class="btn btn-primary" data-go="/anime/all" type="button">去全部番剧</button></div>`}
-    ${pagination(total,page,per)}
   </div></section>`;
 }
 
@@ -1574,8 +1622,10 @@ function renderAll(q){
   else if(sort === "score") list.sort((a,b)=> (b.score==null?-1:b.score) - (a.score==null?-1:a.score));
   else list.sort((a,b)=> (b.startDate||"").localeCompare(a.startDate||""));
   }
-  const total = server?.total ?? list.length, per = server?.page_size ?? 20;
-  const pageList = server ? list : list.slice((page-1)*per, page*per);
+  const total = server?.total ?? list.length, per = server?.page_size ?? 24;
+  /* server 模式必须渲染接口返回的当前页（pageData.animes）；旧代码错用了本地演示数组，
+     导致每页都只画出内置的 8 部，最后一行永远填不满 */
+  const pageList = server ? (pageData.animes || []) : list.slice((page-1)*per, page*per);
   const years = pageData.filters?.years.map(y=>String(y.value)) ?? ALL_YEARS;
 
   const fmtOptions = pageData.filters?.formats?.length
@@ -1751,8 +1801,9 @@ function renderWatching(q){
     return (b.updatedAt||"").localeCompare(a.updatedAt||"");
   });
   }
-  const total = server?.total ?? list.length, per = server?.page_size ?? 20;
-  const pageList = server ? ANIME : list.slice((page-1)*per, page*per);
+  const total = server?.total ?? list.length, per = server?.page_size ?? 24;
+  /* 同「全部番剧」：server 模式要用接口返回的当前页，不能画本地演示数组 */
+  const pageList = server ? (pageData.animes || []) : list.slice((page-1)*per, page*per);
 
   let empty;
   if(kw) empty = `<h4>没有找到相关番剧</h4><p>换个关键词，或清除搜索条件</p><button class="btn btn-primary" data-clear type="button">清除搜索</button>`;
