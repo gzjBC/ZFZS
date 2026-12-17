@@ -480,7 +480,7 @@ a{color:inherit;text-decoration:none}
 .net-badge.mock{color:var(--amber);border-color:rgba(251,191,36,.3);background:rgba(251,191,36,.07)}
 </style>
 <link rel="stylesheet" href="assets/media.css">
-<link rel="stylesheet" href="assets/online.css">
+<link rel="stylesheet" href="assets/online.css?v=20261217-4">
 </head>
 <body>
 
@@ -2570,7 +2570,7 @@ function render(){
   const online = $("animeOnline");
   if(online){
     const anime = findById(path.split("/")[2]);
-    import("./assets/online.js?v=20261217-2").then(({mountOnline})=>{
+    import("./assets/online.js?v=20261217-5").then(({mountOnline})=>{
       if(!online.isConnected) return;
       disposeOnline = mountOnline(online, {
         anime, request:req, apiBase:CONFIG.apiBase, escape:esc,

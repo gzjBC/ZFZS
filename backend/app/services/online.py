@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from time import monotonic
 from urllib.parse import urlsplit
 
@@ -18,7 +19,7 @@ from app.providers import api_rule, embed_resolver, rule_engine
 from app.repositories import animes
 from app.repositories import online as repo
 from app.services import online_net, online_proxy
-from app.services.title_match import series_keyword
+from app.services.title_match import rank_score, series_keyword
 
 # 同一规则改绑另一条目后，集号和线路仍可能相同，地址也要参与缓存键。
 _RESOLVE_CACHE: dict[tuple[int, int, int, str, int, str], tuple[float, dict]] = {}
@@ -231,6 +232,82 @@ def search(db: Session, user_id: int, rule_id: int, keyword: str, *, allow_disab
     except (online_net.UpstreamError, online_net.UnsafeURL, rule_engine.RuleError) as exc:
         raise _net_error(exc) from exc
     return {"rule_id": rule.id, "items": items, "elapsed_ms": int((monotonic() - started) * 1000)}
+
+
+def search_all(db: Session, user_id: int, keyword: str, *, limit: int = 6) -> dict:
+    """一次跑完所有启用的规则，按标题匹配度合并成一条候选列表。
+
+    每条规则单独隔离失败：某站挂了只会在 groups 里带上原因，不影响其他站。
+    并发只跑网络部分，规则配置和 Session 都在主线程取好，避免跨线程用 Session。
+    """
+    rows, _total = repo.rules(db, user_id, 1, 200)
+    prepared: list[tuple[int, str, dict]] = []
+    groups: list[dict] = []
+    for row in rows:
+        if not row.enabled:
+            continue
+        try:
+            normalized, compat = _rule_config(row)
+        except AppError as exc:
+            groups.append(
+                {"rule_id": row.id, "rule_name": row.name, "ok": False,
+                 "items": [], "count": 0, "error": exc.message, "elapsed_ms": 0}
+            )
+            continue
+        if compat == "L3":
+            groups.append(
+                {"rule_id": row.id, "rule_name": row.name, "ok": False,
+                 "items": [], "count": 0, "error": "该规则本期不支持", "elapsed_ms": 0}
+            )
+            continue
+        prepared.append((row.id, row.name, normalized))
+
+    if not prepared:
+        return {"keyword": keyword, "groups": groups, "items": [], "elapsed_ms": 0}
+
+    base_keyword = series_keyword(keyword)
+
+    def run(entry: tuple[int, str, dict]) -> dict:
+        rule_id, name, normalized = entry
+        started = monotonic()
+        try:
+            lookup = api_rule.search if api_rule.supports(normalized) else rule_engine.search
+            items = lookup(normalized, keyword)
+            if not items and base_keyword != keyword:
+                items = lookup(normalized, base_keyword)
+        except (online_net.UpstreamError, online_net.UnsafeURL, rule_engine.RuleError) as exc:
+            err = _net_error(exc)
+            return {"rule_id": rule_id, "rule_name": name, "ok": False, "items": [], "count": 0,
+                    "error": err.message, "elapsed_ms": int((monotonic() - started) * 1000)}
+        except Exception:  # noqa: BLE001 - 单站异常不能拖垮整轮聚合
+            return {"rule_id": rule_id, "rule_name": name, "ok": False, "items": [], "count": 0,
+                    "error": "规则执行异常", "elapsed_ms": int((monotonic() - started) * 1000)}
+        return {"rule_id": rule_id, "rule_name": name, "ok": True,
+                "items": items[:limit], "count": len(items),
+                "elapsed_ms": int((monotonic() - started) * 1000)}
+
+    started = monotonic()
+    with ThreadPoolExecutor(max_workers=min(6, len(prepared))) as pool:
+        groups.extend(pool.map(run, prepared))
+
+    flat: list[dict] = []
+    for group in groups:
+        for item in group.get("items") or []:
+            title = item.get("title") or ""
+            flat.append({
+                "rule_id": group["rule_id"],
+                "rule_name": group["rule_name"],
+                "title": title,
+                "url": item.get("url"),
+                "score": round(rank_score(keyword, title), 3),
+            })
+    flat.sort(key=lambda row: (-row["score"], row["rule_id"]))
+    return {
+        "keyword": keyword,
+        "groups": groups,
+        "items": flat[:30],
+        "elapsed_ms": int((monotonic() - started) * 1000),
+    }
 
 
 def _chapters(rule: dict, entry_url: str) -> dict:

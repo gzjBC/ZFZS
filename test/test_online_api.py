@@ -809,3 +809,78 @@ def test_online_embed_extract_and_failures(monkeypatch):
     assert embed_resolver.candidates(page.encode(), "https://site.example/v/1", rule) == []
 
 
+def test_rank_score_prefers_matching_season():
+    """聚合排序：季号对得上的候选要压过正传。"""
+    from app.services import title_match
+
+    assert title_match.season_of("葬送的芙莉莲 第二季") == 2
+    assert title_match.season_of("葬送的芙莉莲") == 1
+    assert title_match.season_of("Mushoku Tensei Season 3") == 3
+    assert title_match.season_of("Bookworm S2") == 2
+    sequel = title_match.rank_score("葬送的芙莉莲 第二季", "葬送的芙莉莲 第二季")
+    first = title_match.rank_score("葬送的芙莉莲 第二季", "葬送的芙莉莲")
+    assert sequel == 1.0 and sequel - first >= 0.3
+    # 反向：不带季号搜索时，正传要压过第二季
+    assert title_match.rank_score("葬送的芙莉莲", "葬送的芙莉莲") > title_match.rank_score(
+        "葬送的芙莉莲", "葬送的芙莉莲 第二季"
+    )
+
+
+def _two_rules():
+    return [
+        {**RULE, "name": "站点甲", "baseURL": "https://a.invalid", "searchURL": "https://a.invalid/search?q=@keyword"},
+        {**RULE, "name": "站点乙", "baseURL": "https://b.invalid", "searchURL": "https://b.invalid/search?q=@keyword"},
+    ]
+
+
+def test_online_search_all_merges_rules_and_ranks(env, monkeypatch):
+    """一次请求跑完全部规则：结果按标题匹配度合并，季号对得上的排最前。"""
+    client, _ = env
+    imported = client.ok("POST", "/api/v1/online/rules/import", json={"rules": _two_rules()})
+    assert imported["imported"] == 2
+
+    def lookup(rule, keyword):
+        if rule["name"] == "站点甲":
+            return [
+                {"title": "龙脊之上的剑士 第一季", "url": "https://a.invalid/anime/1"},
+                {"title": "龙脊之上的剑士 第二季", "url": "https://a.invalid/anime/2"},
+            ]
+        return [{"title": "无关作品", "url": "https://b.invalid/anime/9"}]
+
+    monkeypatch.setattr(rule_engine, "search", lookup)
+    data = client.ok("POST", "/api/v1/online/search-all", json={"keyword": "龙脊之上的剑士 第二季"})
+    assert len(data["groups"]) == 2 and all(group["ok"] for group in data["groups"])
+    assert [row["title"] for row in data["items"]][0] == "龙脊之上的剑士 第二季"
+    assert data["items"][0]["score"] > data["items"][1]["score"]
+    assert {row["rule_name"] for row in data["items"]} == {"站点甲", "站点乙"}
+
+    limited = client.ok(
+        "POST", "/api/v1/online/search-all", json={"keyword": "龙脊之上的剑士", "limit": 1}
+    )
+    assert all(group["count"] <= 2 for group in limited["groups"])
+    assert max(len(group["items"]) for group in limited["groups"]) == 1
+
+
+def test_online_search_all_isolates_failures_and_skips_disabled(env, monkeypatch):
+    """单站出错只在该分组标错误；停用规则不参与；L3 规则直接标注不支持。"""
+    client, _ = env
+    imported = client.ok("POST", "/api/v1/online/rules/import", json={"rules": _two_rules()})
+    ids = {item["name"]: item["id"] for item in imported["items"]}
+
+    def lookup(rule, keyword):
+        if rule["name"] == "站点乙":
+            raise online_net.UpstreamError("超时", timeout=True)
+        return [{"title": "龙脊之上的剑士", "url": "https://a.invalid/anime/1"}]
+
+    monkeypatch.setattr(rule_engine, "search", lookup)
+    data = client.ok("POST", "/api/v1/online/search-all", json={"keyword": "龙脊之上的剑士"})
+    groups = {group["rule_name"]: group for group in data["groups"]}
+    assert groups["站点甲"]["ok"] is True and groups["站点甲"]["items"]
+    assert groups["站点乙"]["ok"] is False and groups["站点乙"]["error"]
+    assert [row["rule_name"] for row in data["items"]] == ["站点甲"]
+
+    client.ok("PATCH", f"/api/v1/online/rules/{ids['站点乙']}", json={"enabled": False})
+    data = client.ok("POST", "/api/v1/online/search-all", json={"keyword": "龙脊之上的剑士"})
+    assert [group["rule_name"] for group in data["groups"]] == ["站点甲"]
+
+

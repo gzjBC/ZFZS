@@ -87,12 +87,13 @@ export function mountOnline(root, {anime, request, apiBase, escape, onTrackUpdat
       </div>
       <div data-online-content>
         <div class="online-toolbar">
+          <button class="btn btn-primary btn-sm" type="button" data-online-auto>自动找源</button>
           <label class="online-field">规则
             <select class="input" data-online-rule aria-label="规则"></select>
           </label>
-          <button class="btn btn-primary btn-sm" type="button" data-online-search>搜索本番</button>
+          <button class="btn btn-ghost btn-sm" type="button" data-online-search>按此规则搜</button>
           <button class="btn btn-ghost btn-sm" type="button" data-online-rules-btn>规则管理</button>
-          <span class="online-toolbar__hint">同名 / 续作 / 季数请手动选择</span>
+          <span class="online-toolbar__hint">自动找源会同时搜全部站点，并依次试到能播为止</span>
         </div>
         <div class="online-search">
           <label class="online-field online-field--grow">搜索词
@@ -146,21 +147,42 @@ export function mountOnline(root, {anime, request, apiBase, escape, onTrackUpdat
     view.ruleId = current;
   }
 
-  function renderResults(items) {
+  function ruleName(id) {
+    return view.rules.find(rule => rule.id === Number(id))?.name || "";
+  }
+
+  function setResultsCollapsed(collapsed) {
+    const box = $("[data-online-results]");
+    if(!box || box.hidden) return;
+    box.classList.toggle("is-collapsed", !!collapsed);
+    const toggle = $("[data-online-toggle-results]");
+    if(toggle) toggle.textContent = collapsed ? "展开候选" : "收起";
+  }
+
+  function renderResults(items, meta) {
     const box = $("[data-online-results]");
     if(!box) return;
     view.searchResults = items || [];
     box.hidden = false;
+    box.classList.remove("is-collapsed");
+    const title = meta?.title || "搜索结果";
     if(!view.searchResults.length) {
-      box.innerHTML = '<div class="online-results__head"><span>搜索结果</span><span>0 条</span></div><p class="online-hint">该规则没搜到这部番，换个关键词或换条规则。</p>';
+      box.innerHTML = `<div class="online-results__head"><span>${escape(title)}</span><span>0 条</span></div>` +
+        `<p class="online-hint">${escape(meta?.empty || "该规则没搜到这部番，换个关键词或换条规则。")}</p>`;
       return;
     }
-    box.innerHTML = `<div class="online-results__head"><span>搜索结果</span><span>${view.searchResults.length} 条</span></div>` +
-      view.searchResults.map((item, index) => `
+    box.innerHTML = `<div class="online-results__head"><span>${escape(title)}</span><span>${view.searchResults.length} 条</span>` +
+      `<button class="btn btn-ghost btn-sm" type="button" data-online-toggle-results>收起</button></div>` +
+      view.searchResults.map((item, index) => {
+        const station = item.rule_name || ruleName(item.rule_id) || meta?.fallbackName || "";
+        const score = item.score != null ? ` · 匹配 ${Math.round(item.score * 100)}%` : "";
+        const note = item.note ? ` · ${item.note}` : "";
+        return `
         <div class="online-result">
-          <div><strong>${escape(item.title)}</strong><small>${escape(item.url)}</small></div>
-          <button class="btn btn-ghost btn-sm" type="button" data-online-pick="${index}">选择</button>
-        </div>`).join("");
+          <div><strong>${escape(item.title)}</strong><small>${escape(station)}${score}${escape(note)} · ${escape(item.url)}</small></div>
+          <button class="btn btn-ghost btn-sm" type="button" data-online-pick="${index}">${item.rule_id ? "用这个" : "选择"}</button>
+        </div>`;
+      }).join("");
   }
 
   function episodesForSeason(data) {
@@ -300,7 +322,7 @@ export function mountOnline(root, {anime, request, apiBase, escape, onTrackUpdat
       const data = await post(`/online/rules/${ruleId}/search`, {keyword}, {timeout: 30000});
       if(signal.aborted) return;
       view.ruleId = ruleId;
-      renderResults(data.items || []);
+      renderResults(data.items || [], {fallbackName: ruleName(ruleId)});
       status(`搜索完成，共 ${data.items?.length || 0} 条。`);
     } catch(error) {
       if(signal.aborted) return;
@@ -312,9 +334,102 @@ export function mountOnline(root, {anime, request, apiBase, escape, onTrackUpdat
     }
   }
 
+  function probeFirstEpisode(episode) {
+    return post(
+      `/online/animes/${anime.id}/episodes/${encodeURIComponent(episode.key)}/resolve`,
+      {}, {timeout: 60000}
+    ).catch(() => null);
+  }
+
+  async function autoChain(candidates) {
+    const tried = new Set();
+    let attempt = 0;
+    for(const item of candidates) {
+      if(signal.aborted) return false;
+      const key = `${item.rule_id}|${item.url}`;
+      if(tried.has(key)) continue;
+      tried.add(key);
+      attempt += 1;
+      if(attempt > 4) break;
+      status(`正在试第 ${attempt} 个来源：${item.rule_name} · ${item.title}`);
+      let data;
+      try {
+        data = await put(`/online/animes/${anime.id}/binding`, {
+          rule_id: item.rule_id, entry_url: item.url, entry_title: item.title
+        }, {timeout: 60000});
+      } catch(error) {
+        if(signal.aborted) return false;
+        status(`第 ${attempt} 个来源绑定失败（${error.message || "未知错误"}），换下一个…`, true);
+        continue;
+      }
+      if(signal.aborted) return false;
+      view.ruleId = item.rule_id;
+      renderRuleOptions(item.rule_id);
+      applyView(data);
+      if(!view.episodes.length) {
+        status(`第 ${attempt} 个来源没读到分集，换下一个…`, true);
+        continue;
+      }
+      const target = view.episodes[0];
+      status(`正在检查 ${item.rule_name} 第 1 集能否播放…`);
+      const probe = await probeFirstEpisode(target);
+      if(signal.aborted) return false;
+      if(!probe?.play_url) {
+        status(`第 ${attempt} 个来源第 1 集取不到播放地址，换下一个…`, true);
+        continue;
+      }
+      await resolveEpisode(target);
+      setResultsCollapsed(true);
+      status(`已自动选好：${item.rule_name} · ${item.title}`);
+      return true;
+    }
+    status("自动试过的来源都没能播放，可以从下面的列表里手动挑一个，或换个搜索词。", true);
+    return false;
+  }
+
+  async function autoFind() {
+    const input = $("[data-online-keyword]");
+    const keyword = (input?.value || "").trim() || String(anime.title || "").trim();
+    if(!keyword) return status("请输入搜索词", true);
+    if(input && !input.value.trim()) input.value = keyword;
+    const button = $("[data-online-auto]");
+    const manual = $("[data-online-search]");
+    const select = $("[data-online-rule]");
+    if(!button || button.disabled) return;
+    button.disabled = true;
+    if(manual) manual.disabled = true;
+    if(select) select.disabled = true;
+    view.searchResults = [];
+    const box = $("[data-online-results]");
+    if(box) box.hidden = true;
+    status(`正在同时搜索全部站点：「${keyword}」…`);
+    try {
+      const data = await post("/online/search-all", {keyword, limit: 6}, {timeout: 90000});
+      if(signal.aborted) return;
+      const usable = (data.items || []).filter(item => item.url);
+      renderResults(usable, {title: "自动找源", empty: "所有站点都没搜到这部番，换个关键词试试。"});
+      if(!usable.length) {
+        const blocked = (data.groups || []).filter(group => !group.ok).length;
+        status(blocked ? `所有站点都没搜到（其中 ${blocked} 个站点不可用）。` : "所有站点都没搜到这部番。", true);
+        return;
+      }
+      const alive = (data.groups || []).filter(group => group.ok).length;
+      status(`共 ${alive} 个站点有结果、${usable.length} 个候选，正在依次试播…`);
+      await autoChain(usable);
+    } catch(error) {
+      if(signal.aborted) return;
+      renderResults([]);
+      status(error.message || "自动找源失败", true);
+    } finally {
+      if(button.isConnected) button.disabled = false;
+      if(manual?.isConnected) manual.disabled = false;
+      if(select?.isConnected) select.disabled = false;
+    }
+  }
+
   async function pick(index) {
     const item = view.searchResults[index];
-    const ruleId = Number($("[data-online-rule]")?.value || 0);
+    const ruleId = Number(item?.rule_id || $("[data-online-rule]")?.value || 0);
     if(!item || !ruleId) return;
     const controls = root.querySelectorAll("[data-online-pick],[data-online-rule],[data-online-search]");
     controls.forEach(control => { control.disabled = true; });
@@ -652,6 +767,11 @@ export function mountOnline(root, {anime, request, apiBase, escape, onTrackUpdat
       location.hash = "#/settings/online";
       return;
     }
+    if(button.matches("[data-online-auto]")) return autoFind();
+    if(button.matches("[data-online-toggle-results]")) {
+      setResultsCollapsed(!$("[data-online-results]")?.classList.contains("is-collapsed"));
+      return;
+    }
     if(button.matches("[data-online-search]")) return doSearch();
     if(button.matches("[data-online-play]")) {
       if(view.player) beginPlay(view.player);
@@ -704,7 +824,7 @@ export function mountOnline(root, {anime, request, apiBase, escape, onTrackUpdat
   root.addEventListener("keydown", event => {
     if(event.key === "Enter" && !event.isComposing && event.target.matches("[data-online-keyword]")) {
       event.preventDefault();
-      void doSearch();
+      void autoFind();
     }
   }, {signal});
 

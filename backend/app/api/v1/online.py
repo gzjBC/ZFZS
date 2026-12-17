@@ -32,6 +32,11 @@ class KeywordIn(BaseModel):
     keyword: str = Field(min_length=1, max_length=100)
 
 
+class SearchAllIn(BaseModel):
+    keyword: str = Field(min_length=1, max_length=100)
+    limit: int = Field(default=6, ge=1, le=20)
+
+
 class BindingIn(BaseModel):
     rule_id: int = Field(ge=1)
     entry_url: str = Field(min_length=1, max_length=2048)
@@ -149,6 +154,16 @@ def search_rule(
 ):
     enforce(f"online-search:{user.id}", settings.online_rate_limit)
     return ok(online.search(db, user.id, rule_id, payload.keyword))
+
+
+@router.post("/search-all")
+def search_all_rules(
+    payload: SearchAllIn,
+    user: User = Depends(viewer),
+    db: Session = Depends(get_db),
+):
+    enforce(f"online-search-all:{user.id}", settings.online_rate_limit)
+    return ok(online.search_all(db, user.id, payload.keyword, limit=payload.limit))
 
 
 @router.put("/animes/{anime_id}/binding")

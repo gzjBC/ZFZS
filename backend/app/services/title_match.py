@@ -42,6 +42,37 @@ def series_keyword(title: str) -> str:
     return base if len(base) >= 2 else title
 
 
+_SEASON = re.compile(
+    r"(?:第\s*([0-9一二三四五六七八九十百两]+)\s*[季期]|season\s*(\d+)|(?:^|\s)S(\d+))", re.I
+)
+_CN_DIGITS = {
+    "一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5,
+    "六": 6, "七": 7, "八": 8, "九": 9, "十": 10,
+}
+
+
+def season_of(title: Any) -> int:
+    """取标题里的季号；没有季号按第一季算。只认「第N季/期」「Season N」「S2」三种写法。"""
+    match = _SEASON.search(str(title or ""))
+    if not match:
+        return 1
+    raw = match.group(1) or match.group(2) or match.group(3) or ""
+    if raw.isdigit():
+        return int(raw)
+    return _CN_DIGITS.get(raw, 1)
+
+
+def rank_score(query: str, title: Any) -> float:
+    """聚合搜索排序用：名字相似度为主，季号不一致再扣分。
+
+    搜索「芙莉莲 第二季」时站点常把正传排前面，靠这一段把季号对得上的候选顶上来。
+    """
+    base = similarity(query, title)
+    if season_of(query) != season_of(title):
+        base -= 0.25
+    return max(0.0, min(1.0, base))
+
+
 def normalize(title: Any) -> str:
     """全角转半角、转小写、去标点空格。中文字符本身不受影响。"""
     text = unicodedata.normalize("NFKC", str(title or "")).lower()

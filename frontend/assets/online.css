@@ -23,6 +23,8 @@
 .online-result strong{display:block;font-size:13.5px}
 .online-result small{color:var(--text-3);font-size:12px;overflow-wrap:anywhere}
 .online-result > div{min-width:0}
+.online-results__head .btn{height:26px;padding:0 10px;font-size:12px}
+.online-results.is-collapsed .online-result{display:none}
 
 .online-bound{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 12px;margin-bottom:14px;border-radius:var(--r-sm);background:var(--surface-2);border:1px solid var(--border-soft)}
 .online-bound__text{font-size:13px;color:var(--text-2);min-width:0;overflow-wrap:anywhere}
