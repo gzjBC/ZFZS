@@ -31,7 +31,7 @@ export function mountOnline(root, {anime, request, apiBase, escape, onTrackUpdat
   const {signal} = controller;
   const view = {
     rules: [], ruleId: null, view: null, binding: null, roads: [], episodes: [], road: 0,
-    searchResults: [], episode: null, player: null, shellBuilt: false
+    searchResults: [], episode: null, player: null, shellBuilt: false, playRequest: 0
   };
   const $ = selector => root.querySelector(selector);
   const read = (path, opts) => request("GET", path, opts);
@@ -178,6 +178,17 @@ export function mountOnline(root, {anime, request, apiBase, escape, onTrackUpdat
       </button>`).join("");
   }
 
+  function updateSourceLinks(episode) {
+    const page = safeUrl(episode?.source_page);
+    const url = page || safeUrl(view.binding?.entry_url);
+    root.querySelectorAll("[data-online-source],[data-online-source2]").forEach(link => {
+      if(url) link.href = url;
+      else link.removeAttribute("href");
+      link.hidden = !url;
+      link.textContent = page ? "在源站看本集 ↗" : "打开源站 ↗";
+    });
+  }
+
   function renderBound() {
     const binding = view.binding;
     const bound = $("[data-online-bound]");
@@ -198,15 +209,7 @@ export function mountOnline(root, {anime, request, apiBase, escape, onTrackUpdat
         <button class="btn btn-ghost btn-sm" type="button" data-online-refresh>刷新分集</button>
         ${sourceUrl ? `<a class="more-link" href="${escape(sourceUrl)}" target="_blank" rel="noopener noreferrer">打开源站 ↗</a>` : ""}
       </div>`;
-    root.querySelectorAll("[data-online-source],[data-online-source2]").forEach(link => {
-      if(sourceUrl) {
-        link.href = sourceUrl;
-        link.hidden = false;
-      } else {
-        link.removeAttribute("href");
-        link.hidden = true;
-      }
-    });
+    updateSourceLinks(view.episode);
     const roads = $("[data-online-roads]");
     roads.innerHTML = view.roads.length > 1 ? view.roads.map(road => `
       <button class="road ${road.index === view.road ? "is-active" : ""}" type="button"
@@ -215,6 +218,8 @@ export function mountOnline(root, {anime, request, apiBase, escape, onTrackUpdat
   }
 
   function applyView(data) {
+    stopPlayer();
+    $("[data-online-player]").hidden = true;
     view.view = data;
     view.binding = data.binding;
     view.roads = data.roads || [];
@@ -253,7 +258,7 @@ export function mountOnline(root, {anime, request, apiBase, escape, onTrackUpdat
       if(signal.aborted) return;
       renderShell();
       root.hidden = false;
-      renderRuleOptions(view.rules[0]?.id);
+      renderRuleOptions(view.rules.find(rule => rule.enabled && rule.compat !== "L3")?.id);
       applyView(data);
     } catch(error) {
       if(signal.aborted) return;
@@ -263,7 +268,7 @@ export function mountOnline(root, {anime, request, apiBase, escape, onTrackUpdat
       }
       renderShell();
       root.hidden = false;
-      status(error.message || "在线阅读数据加载失败", true);
+      status(error.message || "在线观看数据加载失败", true);
     }
   }
 
@@ -274,7 +279,11 @@ export function mountOnline(root, {anime, request, apiBase, escape, onTrackUpdat
     if(!keyword) return status("请输入搜索词", true);
     if(!ruleId) return status("还没有可用的规则", true);
     const button = $("[data-online-search]");
+    if(button.disabled) return;
     button.disabled = true;
+    select.disabled = true;
+    view.searchResults = [];
+    $("[data-online-results]").hidden = true;
     status("正在搜索…");
     try {
       const data = await post(`/online/rules/${ruleId}/search`, {keyword}, {timeout: 30000});
@@ -288,6 +297,7 @@ export function mountOnline(root, {anime, request, apiBase, escape, onTrackUpdat
       status(error.message || "搜索失败", true);
     } finally {
       if(button.isConnected) button.disabled = false;
+      if(select.isConnected) select.disabled = false;
     }
   }
 
@@ -310,7 +320,22 @@ export function mountOnline(root, {anime, request, apiBase, escape, onTrackUpdat
       applyView(data);
       if(data.status === "ready") status("已绑定，分集已加载。");
     } catch(error) {
-      if(!signal.aborted) status(error.message || "绑定失败", true);
+      if(signal.aborted) return;
+      if(error.code === 0) {
+        // 超时/网络中断时后端的同步抓取可能仍在跑并最终绑定成功，回查一次：
+        // 已生效就直接加载分集，避免用户重复点「选择」；没生效再报错。
+        const latest = await read(`/online/animes/${anime.id}`, {timeout: 15000}).catch(() => null);
+        if(!signal.aborted && latest?.binding && latest.binding.entry_url === item.url) {
+          view.ruleId = ruleId;
+          renderRuleOptions(ruleId);
+          renderResults([]);
+          $("[data-online-results]").hidden = true;
+          applyView(latest);
+          status("绑定已在后台完成，已为你加载分集。");
+          return;
+        }
+      }
+      status(error.message || "绑定失败", true);
     } finally {
       if(button?.isConnected) button.disabled = false;
     }
@@ -351,18 +376,21 @@ export function mountOnline(root, {anime, request, apiBase, escape, onTrackUpdat
     const backendText = (error.message || "").trim();
     $("[data-online-fail-text]").textContent = error.code === 2204
       ? (backendText && !backendText.includes("未找到播放地址") ? backendText + " " : "")
-        + "可以重试、手动粘贴 m3u8/mp4 地址，或打开源站。"
+        + "部分线路需要使用源站播放器。可以打开源站、切换规则，或手动粘贴 m3u8/mp4 地址。"
       : (error.message || "请稍后重试，或打开源站查看。");
     $("[data-online-manual]").hidden = error.code !== 2204;
     status("");
   }
 
   function stopPlayer() {
+    view.playRequest++;
     const state = view.player;
     if(!state) return;
     view.player = null;
     remember(state);
     void savePosition(state);
+    state.video.onloadedmetadata = state.video.ontimeupdate = state.video.onseeked = null;
+    state.video.onplaying = state.video.onpause = state.video.onended = state.video.onerror = null;
     hidePlayOverlay();
     if(state.hls) {
       state.hls.destroy();
@@ -389,7 +417,7 @@ export function mountOnline(root, {anime, request, apiBase, escape, onTrackUpdat
       const saved = await put(
         `/online/animes/${anime.id}/episodes/${encodeURIComponent(state.episode.key)}/progress`,
         {position_ms: state.desired, duration_ms: duration, revision: state.episode.revision || 0},
-        {timeout: 15000}
+        {timeout: 15000, keepalive: true}
       );
       Object.assign(state.episode, {
         position_ms: saved.position_ms, duration_ms: saved.duration_ms, revision: saved.revision,
@@ -412,7 +440,7 @@ export function mountOnline(root, {anime, request, apiBase, escape, onTrackUpdat
     if(state.desired !== state.saved) void savePosition(state);
   }
 
-  async function startPlayer(data, episode) {
+  async function startPlayer(data, episode, requestId) {
     const player = $("[data-online-player]");
     const video = $("[data-online-video]");
     const nativeHls = !!video.canPlayType("application/vnd.apple.mpegurl")
@@ -421,10 +449,12 @@ export function mountOnline(root, {anime, request, apiBase, escape, onTrackUpdat
       try {
         await loadHls();
       } catch {
+        if(requestId !== view.playRequest) return;
         showFail({code: 2206, message: "播放器加载失败，请刷新重试。"});
         return;
       }
     }
+    if(requestId !== view.playRequest) return;
     player.hidden = false;
     showPlayOverlay();
     $("[data-online-placeholder]").hidden = true;
@@ -454,7 +484,9 @@ export function mountOnline(root, {anime, request, apiBase, escape, onTrackUpdat
       video.src = playUrl;
     }
     video.onloadedmetadata = () => {
-      if(state.saved > 0 && state.saved / 1000 < (Number.isFinite(video.duration) ? video.duration : Infinity)) {
+      if(view.player !== state || state.ready) return;
+      const duration = Number.isFinite(video.duration) ? video.duration : episode.duration_ms / 1000;
+      if(state.saved > 5000 && (!duration || state.saved / 1000 < duration - 10)) {
         video.currentTime = state.saved / 1000;
       }
       state.ready = true;
@@ -468,13 +500,20 @@ export function mountOnline(root, {anime, request, apiBase, escape, onTrackUpdat
       if(view.player === state && state.ready && !video.ended) showPlayOverlay();
     };
     video.onended = () => remember(state);
+    video.onerror = () => {
+      if(view.player === state) showFail({code: 2204, message: "当前线路无法加载视频，请换一条线路。"});
+    };
     updateWatchedButton();
   }
 
-  async function resolveEpisode(episode, manualUrl) {
+  async function resolveEpisode(episode, manualUrl, refresh = false) {
     if(!episode) return;
     stopPlayer();
+    const requestId = view.playRequest;
     view.episode = episode;
+    updateSourceLinks(episode);
+    $("[data-online-manual-input]").value = "";
+    $("[data-online-manual]").hidden = true;
     renderEpisodes();
     const player = $("[data-online-player]");
     player.hidden = false;
@@ -488,17 +527,17 @@ export function mountOnline(root, {anime, request, apiBase, escape, onTrackUpdat
     try {
       const data = await post(
         `/online/animes/${anime.id}/episodes/${encodeURIComponent(episode.key)}/resolve`,
-        manualUrl ? {manual_url: manualUrl} : {},
+        manualUrl ? {manual_url: manualUrl} : {refresh},
         {timeout: 60000}
       );
-      if(signal.aborted) return;
+      if(signal.aborted || requestId !== view.playRequest) return;
       let target = episode;
       if(data.fallback) {
         // 后端在当前线路取不到地址时已自动换线，这里把界面切到实际生效的线路。
         const from = data.fallback.from_name || `线路 ${data.fallback.from + 1}`;
         const to = data.fallback.to_name || `线路 ${data.fallback.to + 1}`;
         const fresh = await read(`/online/animes/${anime.id}`, {query: {road: data.fallback.to}, timeout: 30000});
-        if(signal.aborted) return;
+        if(signal.aborted || requestId !== view.playRequest) return;
         view.road = data.fallback.to;
         view.view = fresh;
         view.binding = fresh.binding;
@@ -507,14 +546,15 @@ export function mountOnline(root, {anime, request, apiBase, escape, onTrackUpdat
         renderBound();
         target = view.episodes.find(item => String(item.key) === String(episode.key)) || episode;
         view.episode = target;
+        updateSourceLinks(target);
         renderEpisodes();
         status(`${from} 取不到播放地址，已自动切到 ${to}。`);
       }
       $("[data-online-placeholder]").hidden = true;
       if(!data.fallback) status("");
-      await startPlayer(data, target);
+      await startPlayer(data, target, requestId);
     } catch(error) {
-      if(signal.aborted) return;
+      if(signal.aborted || requestId !== view.playRequest) return;
       showFail(error);
     }
   }
@@ -614,7 +654,7 @@ export function mountOnline(root, {anime, request, apiBase, escape, onTrackUpdat
     }
     if(button.matches("[data-online-refresh]")) return refreshBinding();
     if(button.matches("[data-online-retry], [data-online-reparse]")) {
-      return resolveEpisode(view.episode);
+      return resolveEpisode(view.episode, null, true);
     }
     if(button.matches("[data-online-manual-toggle]")) {
       const box = $("[data-online-manual]");
@@ -637,7 +677,19 @@ export function mountOnline(root, {anime, request, apiBase, escape, onTrackUpdat
   }, {signal});
 
   root.addEventListener("change", event => {
-    if(event.target.matches("[data-online-rule]")) view.ruleId = Number(event.target.value);
+    if(event.target.matches("[data-online-rule]")) {
+      view.ruleId = Number(event.target.value);
+      view.searchResults = [];
+      $("[data-online-results]").hidden = true;
+      status("");
+    }
+  }, {signal});
+
+  root.addEventListener("keydown", event => {
+    if(event.key === "Enter" && !event.isComposing && event.target.matches("[data-online-keyword]")) {
+      event.preventDefault();
+      void doSearch();
+    }
   }, {signal});
 
   document.addEventListener("visibilitychange", () => {

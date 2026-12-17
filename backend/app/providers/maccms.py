@@ -5,7 +5,8 @@
     <script>var player_aaaa={"encrypt":1,"from":"cyfunB","url":"%68%74%74%70..."}</script>
 
 - `encrypt=1`：`url` 是整段 URL 编码的明文（unescape 即可）；
-- `encrypt=2`：`url` 是密文，必须原样交给站点的解析接口；
+- `encrypt=2`：`url` 多数是密文，必须原样交给站点的解析接口；但换皮站常把它写成
+  `base64(escape(明文))`，这种可以直接还原成真地址（见 `decode_encrypted`）；
 - 是否要走解析接口由 `MacPlayerConfig.player_list[from].parse` 决定：
   `parse` 为空（或 `/`）时直接用 url，否则拼成 `<parse><urlencoded url>`。
 
@@ -15,6 +16,8 @@
 
 from __future__ import annotations
 
+import base64
+import binascii
 import json
 import re
 from urllib.parse import quote, unquote, urljoin, urlsplit
@@ -95,6 +98,28 @@ def _config_url(page_url: str) -> str:
     return urljoin(page_url, "/static/js/playerconfig.js")
 
 
+def decode_encrypted(raw_url: str) -> str:
+    """还原 `encrypt=2` 里 `base64(escape(明文地址))` 这种写法。
+
+    真密文（站点私钥加密）会解码失败或得到不以 http 开头的乱码，返回空串，
+    由调用方继续走解析接口，行为与旧版一致。
+    """
+    text = unquote(str(raw_url or "")).strip()
+    if not text:
+        return ""
+    try:
+        plain = base64.b64decode(text + "=" * (-len(text) % 4), validate=True)
+    except (binascii.Error, ValueError):
+        return ""
+    restored = unquote(plain.decode("utf-8", "ignore")).strip()
+    return restored if restored.startswith(("http://", "https://")) else ""
+
+
+def _is_media(value: str) -> bool:
+    path = urlsplit(value).path.lower()
+    return path.endswith((".m3u8", ".mp4"))
+
+
 def _sniff_media(text: str) -> list[str]:
     """从解析页里嗅出可播地址，保持出现顺序去重（跳过播放器自带的演示流）。"""
     found: list[str] = []
@@ -156,6 +181,20 @@ def candidates(
     # encrypt=1 的 url 就是明文真地址，优先级最高；解析接口只作补充。
     if encrypt in ("1", ""):
         add(media_url, "maccms:direct")
+    else:
+        # encrypt=2 里有一部分只是 base64 包过的明文，能还原就不必绕解析接口。
+        plain = decode_encrypted(raw_url)
+        if plain:
+            if _is_media(plain):
+                add(plain, "maccms:direct")
+            else:
+                try:
+                    page = fetch(plain, headers=headers)
+                except (online_net.UpstreamError, online_net.UnsafeURL):
+                    page = None
+                if page is not None:
+                    for item in _sniff_media(online_net.decode_text(page)):
+                        add(item, "maccms:direct")
 
     if not parse or parse == "/":
         # 线路自己给直链：真 m3u8 直接可用，嵌套播放页交给上层继续挖。

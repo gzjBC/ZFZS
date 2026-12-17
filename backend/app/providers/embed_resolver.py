@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Callable
+from html import unescape
 from urllib.parse import urljoin, urlsplit
 
 from app.services import online_net
@@ -90,7 +90,24 @@ class _HhPlayer(_Adapter):
         return url.strip() if isinstance(url, str) else ""
 
 
-_ADAPTERS: tuple[type[_Adapter], ...] = (_HhPlayer,)
+class _LiteralMedia(_Adapter):
+    """仅识别播放器直接提供的媒体常量，不执行脚本或计算表达式。"""
+
+    name = "literal"
+    _URL = re.compile(r"""\b(?:var|let|const)\s+Vurl\s*=\s*(['"])(https?://[^'"\s]+)\1\s*;""", re.I)
+
+    def detect(self, html: str) -> bool:
+        return self._URL.search(html) is not None
+
+    def resolve(self, embed_url: str, html: str, headers: dict[str, str]) -> str:
+        match = self._URL.search(html)
+        if not match:
+            return ""
+        url = match[2]
+        return url if urlsplit(url).path.lower().endswith((".m3u8", ".mp4")) else ""
+
+
+_ADAPTERS: tuple[type[_Adapter], ...] = (_HhPlayer, _LiteralMedia)
 
 
 def extract_embeds(content: bytes | str, page_url: str) -> list[str]:
@@ -103,7 +120,7 @@ def extract_embeds(content: bytes | str, page_url: str) -> list[str]:
             match = re.search(rf'\b{attr}\s*=\s*["\']([^"\']+)["\']', tag, re.I)
             if not match:
                 continue
-            value = match.group(1).strip()
+            value = unescape(match.group(1)).strip()
             if not value or value.lower().startswith(_SKIP_PREFIX):
                 break
             absolute = urljoin(page_url, value)
@@ -117,7 +134,7 @@ def extract_embeds(content: bytes | str, page_url: str) -> list[str]:
 
 def resolve(embed_url: str, headers: dict[str, str]) -> tuple[str, str]:
     """解析单个嵌入页，返回 (媒体地址, 适配器名)；识别不了返回 ("", "")。"""
-    page = online_net.fetch(embed_url, headers=headers)
+    page = online_net.fetch(embed_url, headers=headers, embed=True)
     if page.status >= 400:
         return "", ""
     html = online_net.decode_bytes(page.content)

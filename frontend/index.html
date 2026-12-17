@@ -672,6 +672,16 @@ function refreshAccess(){
   return refreshInflight;
 }
 
+/* 网络层失败要分三种情况，不能都报「后端没启动」：
+   1. AbortError —— 我们自己的超时定时器触发的 abort，说明源站/后端响应慢，不是服务没起；
+   2. 浏览器离线（navigator.onLine=false）——设备断网；
+   3. 其他连接失败（连接被拒等）——后端服务才是真的没启动。 */
+function networkErrorMessage(e){
+  if(e && e.name === "AbortError") return "请求超时，请稍后重试（源站响应较慢）";
+  if(typeof navigator !== "undefined" && navigator.onLine === false) return "网络已断开，请检查设备的网络连接";
+  return "无法连接后端服务，请确认后端已启动";
+}
+
 async function req(method, path, opts){
   opts = opts || {};
   let url = CONFIG.apiBase + path;
@@ -694,7 +704,7 @@ async function req(method, path, opts){
       body: opts.body ? JSON.stringify(opts.body) : undefined
     });
   }catch(e){
-    throw new ApiError(0, "网络异常，请检查后端服务是否已启动");
+    throw new ApiError(0, networkErrorMessage(e));
   }finally{ clearTimeout(timer); }
 
   try{ payload = await res.json(); }
@@ -2560,7 +2570,7 @@ function render(){
   const online = $("animeOnline");
   if(online){
     const anime = findById(path.split("/")[2]);
-    import("./assets/online.js").then(({mountOnline})=>{
+    import("./assets/online.js?v=20261217-1").then(({mountOnline})=>{
       if(!online.isConnected) return;
       disposeOnline = mountOnline(online, {
         anime, request:req, apiBase:CONFIG.apiBase, escape:esc,

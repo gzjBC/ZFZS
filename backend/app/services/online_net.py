@@ -49,23 +49,29 @@ class FetchResult:
     url: str
 
 
-def validate_url(url: str) -> str:
-    """只允许 http/https、80/443、解析结果全部为公网地址。"""
+def validate_url(url: str, *, embed: bool = False) -> str:
+    """默认只允许 80/443。嵌入页可单独配置 HTTPS 主机与端口，仍须全部解析到公网。"""
     try:
         parts = urlsplit(url)
+        port = parts.port
     except ValueError as exc:
         raise UnsafeURL("地址格式不合法") from exc
     if parts.scheme not in ("http", "https"):
         raise UnsafeURL("只支持 http/https 地址")
-    if not parts.hostname or parts.username or parts.password:
+    if not parts.hostname or parts.username is not None or parts.password is not None or "\\" in parts.netloc:
         raise UnsafeURL("地址缺少主机或包含用户信息")
-    port = parts.port or (443 if parts.scheme == "https" else 80)
+    if port is None:
+        port = 443 if parts.scheme == "https" else 80
     if port not in _ALLOWED_PORTS:
-        raise UnsafeURL("只允许 80/443 端口")
+        allowed = {item.strip().lower() for item in settings.online_embed_https_hosts.split(",")}
+        if not (embed and parts.scheme == "https" and port and f"{parts.hostname}:{port}" in allowed):
+            raise UnsafeURL("只允许 80/443 端口")
     try:
         infos = socket.getaddrinfo(parts.hostname, port, type=socket.SOCK_STREAM)
     except (socket.gaierror, OSError) as exc:
         raise UnsafeURL("域名无法解析") from exc
+    if not infos:
+        raise UnsafeURL("域名无法解析")
     for info in infos:
         ip = ipaddress.ip_address(info[4][0])
         if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
@@ -86,6 +92,7 @@ def fetch(
     max_bytes: int = 2_000_000,
     follow: int = 3,
     truncate: bool = False,
+    embed: bool = False,
 ) -> FetchResult:
     """带 SSRF 校验的同步抓取；重定向逐跳重新校验，响应体有上限。
 
@@ -97,7 +104,7 @@ def fetch(
     try:
         with httpx.Client(timeout=deadline, follow_redirects=False) as client:
             for hop in range(follow + 1):
-                validate_url(current)
+                validate_url(current, embed=embed)
                 with client.stream(
                     method, current, headers=headers, data=data, json=json_body
                 ) as response:

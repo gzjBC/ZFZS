@@ -85,6 +85,7 @@ class Settings(BaseSettings):
     online_owner_user_id: int = Field(default=0, ge=0)
     online_view_scope: str = "owner"  # owner | all
     online_timeout: float = Field(default=15.0, gt=0, le=60)
+    online_embed_https_hosts: str = ""  # 仅 iframe 页可用的额外 HTTPS 主机:端口
     online_resolve_ttl: int = Field(default=300, ge=0)
     online_chapter_ttl: int = Field(default=600, ge=0)
     online_max_rules: int = Field(default=200, ge=1)

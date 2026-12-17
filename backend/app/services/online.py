@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import threading
 from time import monotonic
+from urllib.parse import urlsplit
 
 from sqlalchemy.orm import Session
 
@@ -18,8 +19,8 @@ from app.repositories import animes
 from app.repositories import online as repo
 from app.services import online_net, online_proxy
 
-# (user_id, rule_id, anime_id, episode_key, road_index) -> (expires_monotonic, data)
-_RESOLVE_CACHE: dict[tuple[int, int, int, str, int], tuple[float, dict]] = {}
+# 同一规则改绑另一条目后，集号和线路仍可能相同，地址也要参与缓存键。
+_RESOLVE_CACHE: dict[tuple[int, int, int, str, int, str], tuple[float, dict]] = {}
 # 解析并发：每用户 3、全局 8（PRD §8.4）。
 _RESOLVE_GLOBAL = threading.BoundedSemaphore(8)
 _RESOLVE_USERS: dict[int, threading.BoundedSemaphore] = {}
@@ -233,8 +234,12 @@ def search(db: Session, user_id: int, rule_id: int, keyword: str, *, allow_disab
 def _chapters(rule: dict, entry_url: str) -> dict:
     try:
         if api_rule.supports(rule) and rule.get("chapterMode") == "api":
-            return api_rule.chapters(rule, entry_url)
-        return rule_engine.chapters(rule, entry_url)
+            data = api_rule.chapters(rule, entry_url)
+        else:
+            data = rule_engine.chapters(rule, entry_url)
+        if not data.get("roads"):
+            raise AppError(errors.ONLINE_RESOLVE_FAILED, "未读取到分集，请检查规则或选择其他条目")
+        return data
     except (online_net.UpstreamError, online_net.UnsafeURL, rule_engine.RuleError) as exc:
         raise _net_error(exc) from exc
 
@@ -260,6 +265,19 @@ def _chapters_data(row: OnlineBinding) -> list[dict]:
         return []
     roads = data.get("roads") if isinstance(data, dict) else None
     return roads if isinstance(roads, list) else []
+
+
+def _episode_page(entry_url: str, url: str) -> str:
+    """仅提供源站同源的分集页面，媒体直链、跨站播放器和签名参数不下发。"""
+    try:
+        entry, page = urlsplit(entry_url), urlsplit(url)
+        if page.scheme not in ("http", "https") or (entry.scheme, entry.netloc) != (page.scheme, page.netloc):
+            return ""
+        if page.query or page.fragment or page.path.lower().endswith((".m3u8", ".mp4")):
+            return ""
+        return url
+    except ValueError:
+        return ""
 
 
 def _episode_view(
@@ -308,6 +326,7 @@ def _episode_view(
                 "key": key,
                 "label": str(episode.get("label") or ""),
                 "episode_no": episode.get("episode_no"),
+                "source_page": _episode_page(binding.entry_url, str(episode.get("url") or "")),
                 "road_index": road_index,
                 "position_ms": position,
                 "duration_ms": duration,
@@ -355,7 +374,9 @@ def bind(
         fetched_at = now_iso()
         status = "ready"
     except AppError:
-        if old is not None and old.rule_id == rule.id and old.chapters_json:
+        if old is not None and (old.rule_id != rule.id or old.entry_url != entry_url):
+            raise
+        if old is not None and old.chapters_json:
             chapters_json = old.chapters_json
             fetched_at = old.fetched_at
             status = "stale"
@@ -447,10 +468,14 @@ def _resolve_one(
     episode: dict,
     normalized: dict,
     road_index: int,
+    *,
+    refresh: bool = False,
 ) -> dict:
     """解析某条线路下的这一集；拿不到播放地址就抛 AppError，交给上层换线路。"""
     # 线路也要进缓存键：不同线路的同一集是两个不同地址。
-    cache_key = (user_id, rule.id, anime_id, episode_key, road_index)
+    cache_key = (user_id, rule.id, anime_id, episode_key, road_index, str(episode.get("url") or ""))
+    if refresh:
+        _RESOLVE_CACHE.pop(cache_key, None)
     cached = _RESOLVE_CACHE.get(cache_key)
     if cached and cached[0] > monotonic():
         return cached[1]
@@ -476,6 +501,8 @@ def _resolve_one(
     for url, source in candidates:
         try:
             kind = rule_engine.probe(url, normalized)
+        except online_net.UnsafeURL:
+            continue
         except online_net.UpstreamError as exc:
             errors_seen.append(exc)
             continue
@@ -493,7 +520,7 @@ def _resolve_one(
 
 
 def _resolve(
-    db: Session, user_id: int, anime_id: int, episode_key: str, manual_url: str | None
+    db: Session, user_id: int, anime_id: int, episode_key: str, manual_url: str | None, *, refresh: bool
 ) -> dict:
     _anime_checked(db, anime_id)
     binding = repo.binding(db, user_id, anime_id)
@@ -516,7 +543,7 @@ def _resolve(
             raise errors.invalid("手动地址不合法") from exc
         try:
             kind = rule_engine.probe(manual_url, normalized)
-        except (online_net.UpstreamError, rule_engine.RuleError) as exc:
+        except (online_net.UnsafeURL, online_net.UpstreamError, rule_engine.RuleError) as exc:
             raise AppError(errors.ONLINE_RESOLVE_FAILED, "手动地址无法播放") from exc
         if not kind:
             raise AppError(errors.ONLINE_RESOLVE_FAILED, "手动地址无法播放")
@@ -539,7 +566,7 @@ def _resolve(
         if episode is None:
             continue
         try:
-            data = _resolve_one(user_id, rule, anime_id, episode_key, episode, normalized, index)
+            data = _resolve_one(user_id, rule, anime_id, episode_key, episode, normalized, index, refresh=refresh)
         except AppError as exc:
             failures.append(exc)
             continue
@@ -548,6 +575,7 @@ def _resolve(
             repo.set_road_index(db, user_id, anime_id, index)
             db.commit()
         if index != current:
+            data = data.copy()
             data["fallback"] = {
                 "from": current,
                 "to": index,
@@ -570,12 +598,12 @@ def _resolve(
 
 
 def resolve(
-    db: Session, user_id: int, anime_id: int, episode_key: str, manual_url: str | None
+    db: Session, user_id: int, anime_id: int, episode_key: str, manual_url: str | None, *, refresh: bool = False
 ) -> dict:
     if not _resolve_enter(user_id):
         raise AppError(errors.RATE_LIMITED, "解析任务过多，请稍后再试", http_status=429)
     try:
-        return _resolve(db, user_id, anime_id, episode_key, manual_url)
+        return _resolve(db, user_id, anime_id, episode_key, manual_url, refresh=refresh)
     finally:
         _resolve_exit(user_id)
 

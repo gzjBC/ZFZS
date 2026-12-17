@@ -2,24 +2,24 @@
 <title>追番助手 · 在线看番站点能力矩阵</title>
 <div style="width:100%;box-sizing:border-box;padding:20px;background:#f7f9fb;font-family:-apple-system,'Segoe UI','Microsoft YaHei',sans-serif;color:#1f2933;">
   <div style="max-width:1000px;margin:0 auto;">
-    <h2 style="margin:0 0 6px;font-size:20px;color:#0f172a;">13 条规则实测：3 条能播，10 条只能搜</h2>
-    <p style="margin:0 0 18px;font-size:13px;color:#5c6b7a;line-height:1.7;">判定口径：能在站内走完「搜索 → 分集 → 播放页 → 解析 → 媒体地址」并真实起播才算可播。前两步 13 条全部走通，差异都发生在第 3–5 步。</p>
+    <h2 style="margin:0 0 6px;font-size:20px;color:#0f172a;">13 条规则实测：5 条能播，8 条仍有断点</h2>
+    <p style="margin:0 0 18px;font-size:13px;color:#5c6b7a;line-height:1.7;">判定口径：能在站内走完「搜索 → 分集 → 播放页 → 解析 → 媒体地址」并真实起播才算可播。13 条规则的搜索与分集目前全部走通，差异都发生在第 3–5 步。</p>
 
     <div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:20px;">
       <div style="flex:1 1 150px;background:#fff;border:1px solid #e3e8ee;border-radius:10px;padding:12px 14px;">
-        <div style="font-size:24px;font-weight:600;color:#0f766e;line-height:1.2;">3</div>
-        <div style="font-size:12px;color:#5c6b7a;margin-top:2px;">可播：DM84 / cyfz / giriGiriLove</div>
+        <div style="font-size:24px;font-weight:600;color:#0f766e;line-height:1.2;">5</div>
+        <div style="font-size:12px;color:#5c6b7a;margin-top:2px;">可播：DM84 / cyfz / giriGiriLove / Fantuan / 7sefun</div>
       </div>
       <div style="flex:1 1 150px;background:#fff;border:1px solid #e3e8ee;border-radius:10px;padding:12px 14px;">
         <div style="font-size:24px;font-weight:600;color:#b45309;line-height:1.2;">4</div>
         <div style="font-size:12px;color:#5c6b7a;margin-top:2px;">已定位断点：mgnacg / dalvdm / moonci / zakoway</div>
       </div>
       <div style="flex:1 1 150px;background:#fff;border:1px solid #e3e8ee;border-radius:10px;padding:12px 14px;">
-        <div style="font-size:24px;font-weight:600;color:#334150;line-height:1.2;">6</div>
-        <div style="font-size:12px;color:#5c6b7a;margin-top:2px;">XPath 规则站点侧失效</div>
+        <div style="font-size:24px;font-weight:600;color:#334150;line-height:1.2;">4</div>
+        <div style="font-size:12px;color:#5c6b7a;margin-top:2px;">站点侧受阻：AGE / LMM / xzh / mutefun</div>
       </div>
       <div style="flex:1 1 150px;background:#fff;border:1px solid #e3e8ee;border-radius:10px;padding:12px 14px;">
-        <div style="font-size:24px;font-weight:600;color:#334150;line-height:1.2;">233</div>
+        <div style="font-size:24px;font-weight:600;color:#334150;line-height:1.2;">239</div>
         <div style="font-size:12px;color:#5c6b7a;margin-top:2px;">后端测试通过</div>
       </div>
     </div>
@@ -31,11 +31,47 @@
         <span style="color:#9aa8b6;">→</span>
         <span style="background:#e8f5f2;border:1px solid #b7e0d8;color:#0f766e;border-radius:8px;padding:6px 10px;">2 分集</span>
         <span style="color:#9aa8b6;">→</span>
-        <span style="background:#fff;border:1px solid #d9e2ec;border-radius:8px;padding:6px 10px;">3 播放页</span>
+        <span style="background:#e8f5f2;border:1px solid #b7e0d8;color:#0f766e;border-radius:8px;padding:6px 10px;">3 播放页</span>
         <span style="color:#9aa8b6;">→</span>
-        <span style="background:#fff;border:1px solid #d9e2ec;border-radius:8px;padding:6px 10px;">4 解析接口</span>
+        <span style="background:#f4f6f8;border:1px solid #e3e8ee;color:#5c6b7a;border-radius:8px;padding:6px 10px;">4 解析接口（可跳过）</span>
         <span style="color:#9aa8b6;">→</span>
-        <span style="background:#fff;border:1px solid #d9e2ec;border-radius:8px;padding:6px 10px;">5 媒体地址</span>
+        <span style="background:#e8f5f2;border:1px solid #b7e0d8;color:#0f766e;border-radius:8px;padding:6px 10px;">5 媒体地址</span>
+      </div>
+      <div style="font-size:12px;color:#5c6b7a;margin-top:10px;line-height:1.7;">第 4 步不是必经：Fantuan 与 7sefun 的播放页本身就带明文地址（m3u8 / mp4），靠整页正则嗅探直接拿到第 5 步。</div>
+    </div>
+
+    <div style="font-size:13px;font-weight:600;color:#334150;margin:0 0 10px;">本轮修好的两条通路</div>
+    <div style="background:#fff;border:1px solid #e3e8ee;border-radius:10px;overflow:hidden;margin-bottom:16px;">
+      <div style="display:flex;flex-wrap:wrap;background:#f9fbfc;font-size:12px;color:#334150;padding:9px 12px;border-bottom:1px solid #eef2f6;">
+        <div style="flex:1 1 110px;font-weight:600;">站点</div>
+        <div style="flex:1 1 100px;font-weight:600;">规则版本</div>
+        <div style="flex:2 1 320px;font-weight:600;">通路</div>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;font-size:13px;padding:10px 12px;border-bottom:1px solid #eef2f6;color:#44515f;line-height:1.7;">
+        <div style="flex:1 1 110px;font-weight:600;color:#1f2933;">Fantuan</div>
+        <div style="flex:1 1 100px;">XPath v3.0</div>
+        <div style="flex:2 1 320px;">搜索 <code>/anime/search?q=</code> → 详情页 7 条 <code>ft-ep-pane</code> 线路 → 播放页明文 m3u8（线路 10 走 <code>svip11.czzyplay.com</code>，线路 1 走 <code>play.modujx10.com</code>）</div>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;font-size:13px;padding:10px 12px;color:#44515f;line-height:1.7;">
+        <div style="flex:1 1 110px;font-weight:600;color:#1f2933;">7sefun</div>
+        <div style="flex:1 1 100px;">XPath v1.4</div>
+        <div style="flex:2 1 320px;">路径式搜索 <code>/vodsearch/关键词----------1---.html</code> → 两条线路 → 线路 2 的 <code>player_aaaa.encrypt=2</code> 解出 mp4 直链；线路 1 指向的 <code>lmm85.com</code> 已 404，由自动兜底切走并写回绑定</div>
+      </div>
+    </div>
+
+    <div style="font-size:13px;font-weight:600;color:#334150;margin:0 0 10px;">本轮发现的三个通用缺陷</div>
+    <div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:18px;">
+      <div style="flex:1 1 280px;background:#fff;border:1px solid #e3e8ee;border-radius:10px;padding:12px 14px;">
+        <div style="font-size:13px;font-weight:600;color:#1f2933;margin-bottom:6px;">XPath 用了绝对路径</div>
+        <div style="font-size:12.5px;color:#44515f;line-height:1.75;">规则里 <code>//a</code> 这种写法会在每张卡片内从文档根重找，同一部番被匹配 3 次；改成 <code>.//a[…]</code> 后去重正常。索引式路径（<code>//div[2]/div[2]…</code>）在真实页面 0 命中，是 6 条规则「搜索 0 结果」的真正原因。</div>
+      </div>
+      <div style="flex:1 1 280px;background:#fff;border:1px solid #e3e8ee;border-radius:10px;padding:12px 14px;">
+        <div style="font-size:13px;font-weight:600;color:#1f2933;margin-bottom:6px;">encrypt=2 不一定是密文</div>
+        <div style="font-size:12.5px;color:#44515f;line-height:1.75;">换皮站常写成 <code>base64(escape(明文))</code>，旧实现一律丢给解析接口，所以永远取不到地址。现在先尝试还原：是媒体就直接用，是二级页就再嗅一层，解不出才回退解析接口。</div>
+      </div>
+      <div style="flex:1 1 280px;background:#fff;border:1px solid #e3e8ee;border-radius:10px;padding:12px 14px;">
+        <div style="font-size:13px;font-weight:600;color:#1f2933;margin-bottom:6px;">mp4 的开放式 Range</div>
+        <div style="font-size:12.5px;color:#44515f;line-height:1.75;">浏览器发 <code>Range: bytes=0-</code> 时不带上界，上游按整文件回 200，几十上百 MB 被大小上限判死，video 报 <code>DEMUXER_ERROR_COULD_NOT_OPEN</code>。代理改为收敛成有限窗口，上游回 206 后浏览器自行续段。</div>
       </div>
     </div>
 
@@ -47,13 +83,6 @@
         <span style="font-size:11px;background:#eef2f6;color:#5c6b7a;border-radius:20px;padding:2px 8px;">API 型 v1.2</span>
         <span style="font-size:11px;background:#fdf1e3;color:#b45309;border-radius:20px;padding:2px 8px;">断在第 3 步</span>
       </div>
-      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;font-size:11px;">
-        <span style="background:#e8f5f2;border:1px solid #b7e0d8;color:#0f766e;border-radius:6px;padding:3px 8px;">搜索</span>
-        <span style="background:#e8f5f2;border:1px solid #b7e0d8;color:#0f766e;border-radius:6px;padding:3px 8px;">分集</span>
-        <span style="background:#fdeee0;border:1px solid #f0c99b;color:#b45309;border-radius:6px;padding:3px 8px;">播放页 ✕</span>
-        <span style="background:#f4f6f8;border:1px solid #e3e8ee;color:#9aa8b6;border-radius:6px;padding:3px 8px;">解析</span>
-        <span style="background:#f4f6f8;border:1px solid #e3e8ee;color:#9aa8b6;border-radius:6px;padding:3px 8px;">媒体</span>
-      </div>
       <div style="font-size:13px;color:#44515f;line-height:1.75;">播放页 <code>/bangumi/1545-2-1/</code> 对服务端反复断连（WinError 10053 / 10054），换 UA、Referer、浏览器头全无效——站点 WAF 只放行真实浏览器；其解析接口又走 <code>:8585</code>，被端口白名单（仅 80/443）拦下。服务端复刻无解。</div>
     </div>
 
@@ -62,13 +91,6 @@
         <span style="font-weight:600;font-size:14px;">dalvdm</span>
         <span style="font-size:11px;background:#eef2f6;color:#5c6b7a;border-radius:20px;padding:2px 8px;">API 型 v1.2</span>
         <span style="font-size:11px;background:#fdf1e3;color:#b45309;border-radius:20px;padding:2px 8px;">断在第 4→5 步</span>
-      </div>
-      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;font-size:11px;">
-        <span style="background:#e8f5f2;border:1px solid #b7e0d8;color:#0f766e;border-radius:6px;padding:3px 8px;">搜索</span>
-        <span style="background:#e8f5f2;border:1px solid #b7e0d8;color:#0f766e;border-radius:6px;padding:3px 8px;">分集</span>
-        <span style="background:#e8f5f2;border:1px solid #b7e0d8;color:#0f766e;border-radius:6px;padding:3px 8px;">播放页</span>
-        <span style="background:#fdeee0;border:1px solid #f0c99b;color:#b45309;border-radius:6px;padding:3px 8px;">解析接口 ✕</span>
-        <span style="background:#f4f6f8;border:1px solid #e3e8ee;color:#9aa8b6;border-radius:6px;padding:3px 8px;">媒体</span>
       </div>
       <div style="font-size:13px;color:#44515f;line-height:1.75;">加密链路已逆完整：<code>player_aaaa.encrypt=1</code> → <code>dm.sbdl.cc/?url=</code> 取 <code>config{url,time,key}</code> → POST <code>api.php</code> → AES-128-CBC/Pkcs7（IV 固定 <code>hZ3kM7fD8qR1wEaV</code>，key 从 jsjiami v7 混淆表取出 <code>p9sBvL2gJkR5tWcX</code>）。接口三次实测均 <code>code:200 ok</code>，但解出的是上游资源 ID 回显（<code>aq8524__v61…</code> / <code>DL-AC00B9…</code>），不是 http 地址——该站 TX / sb 两源在服务端侧已解析不出真地址。</div>
     </div>
@@ -79,13 +101,6 @@
         <span style="font-size:11px;background:#eef2f6;color:#5c6b7a;border-radius:20px;padding:2px 8px;">API 型 v1.1</span>
         <span style="font-size:11px;background:#fdf1e3;color:#b45309;border-radius:20px;padding:2px 8px;">断在第 4 步</span>
       </div>
-      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;font-size:11px;">
-        <span style="background:#e8f5f2;border:1px solid #b7e0d8;color:#0f766e;border-radius:6px;padding:3px 8px;">搜索</span>
-        <span style="background:#e8f5f2;border:1px solid #b7e0d8;color:#0f766e;border-radius:6px;padding:3px 8px;">分集</span>
-        <span style="background:#e8f5f2;border:1px solid #b7e0d8;color:#0f766e;border-radius:6px;padding:3px 8px;">播放页</span>
-        <span style="background:#fdeee0;border:1px solid #f0c99b;color:#b45309;border-radius:6px;padding:3px 8px;">解析接口 ✕</span>
-        <span style="background:#f4f6f8;border:1px solid #e3e8ee;color:#9aa8b6;border-radius:6px;padding:3px 8px;">媒体</span>
-      </div>
       <div style="font-size:13px;color:#44515f;line-height:1.75;">一级播放页只有加密跳转，解出二级页 <code>next.xifanacg.com</code>；该页是 Next.js app-router（无 <code>__NEXT_DATA__</code>、无 m3u8），58 个 chunk 里只找到 supabase storage 与 <code>/api/broadcast</code>，取流接口尚未定位。</div>
     </div>
 
@@ -95,17 +110,10 @@
         <span style="font-size:11px;background:#eef2f6;color:#5c6b7a;border-radius:20px;padding:2px 8px;">API 型 v1.2</span>
         <span style="font-size:11px;background:#fdf1e3;color:#b45309;border-radius:20px;padding:2px 8px;">断在第 4 步</span>
       </div>
-      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;font-size:11px;">
-        <span style="background:#e8f5f2;border:1px solid #b7e0d8;color:#0f766e;border-radius:6px;padding:3px 8px;">搜索</span>
-        <span style="background:#e8f5f2;border:1px solid #b7e0d8;color:#0f766e;border-radius:6px;padding:3px 8px;">分集</span>
-        <span style="background:#e8f5f2;border:1px solid #b7e0d8;color:#0f766e;border-radius:6px;padding:3px 8px;">播放页</span>
-        <span style="background:#fdeee0;border:1px solid #f0c99b;color:#b45309;border-radius:6px;padding:3px 8px;">解析接口 ✕</span>
-        <span style="background:#f4f6f8;border:1px solid #e3e8ee;color:#9aa8b6;border-radius:6px;padding:3px 8px;">媒体</span>
-      </div>
       <div style="font-size:13px;color:#44515f;line-height:1.75;">播放页是无 SSR 数据的 SPA，单 bundle（793 KB）内是一张多源聚合表（girigiri / tvtfun / sorani / neosek）加多个苹果 CMS 接口模板，需整体逆向其 episode 生成逻辑才能取流，四条里成本最高。</div>
     </div>
 
-    <div style="font-size:13px;font-weight:600;color:#334150;margin:0 0 10px;">可播 3 条走通的通路</div>
+    <div style="font-size:13px;font-weight:600;color:#334150;margin:0 0 10px;">5 条走通的通路</div>
     <div style="background:#fff;border:1px solid #e3e8ee;border-radius:10px;overflow:hidden;margin-bottom:16px;">
       <div style="display:flex;flex-wrap:wrap;background:#f9fbfc;font-size:12px;color:#334150;padding:9px 12px;border-bottom:1px solid #eef2f6;">
         <div style="flex:1 1 110px;font-weight:600;">站点</div>
@@ -122,13 +130,23 @@
         <div style="flex:1 1 100px;">API 型 v1.1</div>
         <div style="flex:2 1 320px;">苹果 CMS <code>player_aaaa</code> → 站点解析接口 → 嗅探 m3u8；cyfunB / 1080zyk / cyfunC 三线路</div>
       </div>
-      <div style="display:flex;flex-wrap:wrap;font-size:13px;padding:10px 12px;color:#44515f;line-height:1.7;">
+      <div style="display:flex;flex-wrap:wrap;font-size:13px;padding:10px 12px;border-bottom:1px solid #eef2f6;color:#44515f;line-height:1.7;">
         <div style="flex:1 1 110px;font-weight:600;color:#1f2933;">giriGiriLove</div>
         <div style="flex:1 1 100px;">API 型 v2.7</div>
         <div style="flex:2 1 320px;">chs / cht 双线路，接口直给 m3u8，无需二次解析</div>
       </div>
+      <div style="display:flex;flex-wrap:wrap;font-size:13px;padding:10px 12px;border-bottom:1px solid #eef2f6;color:#44515f;line-height:1.7;">
+        <div style="flex:1 1 110px;font-weight:600;color:#1f2933;">Fantuan</div>
+        <div style="flex:1 1 100px;">XPath v3.0</div>
+        <div style="flex:2 1 320px;">播放页明文 m3u8，整页嗅探取到；7 条线路可互切</div>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;font-size:13px;padding:10px 12px;color:#44515f;line-height:1.7;">
+        <div style="flex:1 1 110px;font-weight:600;color:#1f2933;">7sefun</div>
+        <div style="flex:1 1 100px;">XPath v1.4</div>
+        <div style="flex:2 1 320px;"><code>encrypt=2</code> → base64 还原出 mp4 直链；死线路由自动兜底跳过</div>
+      </div>
     </div>
 
-    <p style="font-size:12px;color:#5c6b7a;line-height:1.8;margin:0;">余下 6 条 XPath 规则（7sefun / AGE / Fantuan / LMM / mutefun / xzh）能搜到结果，但播放页选择器在站点改版后失效：AGE 站点不可用、mutefun 与 xzh 源站 403、Fantuan / 7sefun / LMM 解析出 0 条。这 6 条属于「改选择器即可修」，性质与上面 4 条（需逆 SPA 或反 WAF）不同。</p>
+    <p style="font-size:12px;color:#5c6b7a;line-height:1.8;margin:0;">余下 4 条的性质与本轮修的 6 条不同，改选择器解决不了：AGE 的证书校验失败（需关 SSL 校验，站点可用性也未确认）、LMM 的真实搜索口尚未定位（<code>/vod/search.html?wd=</code> 只回 704 字节）、xzh 全站 403、mutefun 搜索口 403。这四条要么需要浏览器通道兜底，要么需要继续逆站点的路由规则。</p>
   </div>
 </div>

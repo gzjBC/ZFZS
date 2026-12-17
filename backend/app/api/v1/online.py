@@ -40,6 +40,7 @@ class BindingIn(BaseModel):
 
 class ResolveIn(BaseModel):
     manual_url: str | None = Field(default=None, min_length=1, max_length=2048)
+    refresh: bool = False
 
 
 class ProgressIn(BaseModel):
@@ -193,7 +194,7 @@ def resolve(
     db: Session = Depends(get_db),
 ):
     enforce(f"online-resolve:{user.id}", settings.online_rate_limit)
-    return ok(online.resolve(db, user.id, anime_id, episode_key, payload.manual_url))
+    return ok(online.resolve(db, user.id, anime_id, episode_key, payload.manual_url, refresh=payload.refresh))
 
 
 @router.put("/animes/{anime_id}/episodes/{episode_key}/progress")

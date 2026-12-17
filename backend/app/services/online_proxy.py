@@ -196,6 +196,28 @@ def _upstream_error(status: int) -> AppError:
     return AppError(errors.ONLINE_SOURCE_UNREACHABLE, "源站暂时不可用", http_status=200)
 
 
+_RANGE_RE = re.compile(r"^\s*bytes=(\d*)-(\d*)\s*$", re.I)
+
+
+def _clamp_range(range_header: str | None, limit: int) -> str:
+    """把客户端 Range 收敛成不超过 limit 的有限窗口。
+
+    浏览器播 mp4 时常发 `bytes=0-`（无上界），上游就按整文件回 200，
+    几十上百 MB 会被大小上限判死。这里统一改成有限窗口，浏览器再自己续段。
+    已经足够小的 Range 原样透传；`bytes=-N`（取尾部）语义特殊，不动。
+    """
+    match = _RANGE_RE.match(range_header or "")
+    if not match:
+        return f"bytes=0-{max(limit, 1) - 1}"
+    start_text, end_text = match.group(1), match.group(2)
+    if not start_text:
+        return range_header or ""
+    start = int(start_text)
+    if end_text and 0 < int(end_text) - start + 1 <= limit:
+        return f"bytes={start}-{int(end_text)}"
+    return f"bytes={start}-{start + max(limit, 1) - 1}"
+
+
 async def serve(
     token: str, user_id: int, *, method: str, range_header: str | None
 ) -> Response:
@@ -209,6 +231,11 @@ async def serve(
         online_net.validate_url(url)
     except online_net.UnsafeURL as exc:
         raise AppError(errors.ONLINE_PROXY_REJECTED, "播放地址不合法", http_status=403) from exc
+    if method != "HEAD" and not online_net.is_hls_url(url):
+        # 浏览器播 mp4（尤其移动端 Chrome/Safari）常发 `Range: bytes=0-`（无上界），
+        # 上游会按整文件回 200，几十上百 MB 直接被大小上限判死。
+        # 收敛成有限窗口后上游回 206，浏览器自己接着要下一段。
+        range_header = _clamp_range(range_header, settings.online_proxy_max_bytes)
     if not _proxy_enter(user_id):
         raise AppError(errors.RATE_LIMITED, "播放请求过多，请稍后再试", http_status=429)
 

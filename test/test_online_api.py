@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import sqlite3
+from urllib.parse import quote
 
 import httpx
 import pytest
 from app.core.config import settings
 from app.core.errors import AppError
-from app.providers import embed_resolver, maccms
+from app.providers import embed_resolver, maccms, rule_engine
 from app.services import online_net, online_proxy
 from app.services.online_net import FetchResult
 from conftest import TEST_DB, Client, create_anime, new_user
@@ -242,6 +244,9 @@ def test_online_resolve_falls_back_to_next_road(env, monkeypatch):
     assert "road2.m3u8" in token["u"]
     view = client.ok("GET", f"/api/v1/online/animes/{anime_id}")
     assert view["binding"]["road_index"] == 1
+    again = client.ok("POST", f"/api/v1/online/animes/{anime_id}/episodes/ep-1/resolve", json={})
+    assert "fallback" not in again
+    assert again["play_url"] == data["play_url"]
 
     # 两条线路都拿不到时才报错，并且说明试过几条线（换一部番避开上一步的解析缓存）。
     dead_anime, _, _ = _setup(client)
@@ -306,6 +311,75 @@ def test_maccms_candidates_follow_parse_interface(monkeypatch):
 
     assert maccms.candidates(direct, "https://www.moonci.com/anime/272/play/1-1.html", {}, fetch=plain) == [
         ("https://cdn.example/02.m3u8", "maccms:direct")
+    ]
+
+
+def _encrypt2_page(target: str, from_key: str = "ndx") -> str:
+    """造一条 encrypt=2 + base64(escape(明文)) 的播放页，形态与 7sefun 一致。"""
+    encoded = base64.b64encode(quote(target, safe=":/").encode("utf-8")).decode("ascii")
+    return (
+        '<script>var player_aaaa={"flag":"play","encrypt":2,"from":"%s",'
+        '"url":"%s"}</script>' % (from_key, encoded)
+    )
+
+
+def test_maccms_encrypt2_base64_recovers_direct_media():
+    """encrypt=2 也可能是 base64(escape(明文))：能还原就直接当直链，不再绕解析接口。"""
+    media = "https://mao6.example/d/file/abc/第01集.mp4"
+    page = _encrypt2_page(media)
+
+    def offline(url, headers=None):
+        raise online_net.UpstreamError("连不上")
+
+    assert maccms.decode_encrypted(quote(media, safe=":/")) == ""  # 不是 base64 就别乱还原
+    assert maccms.candidates(page, "https://www.7sefun.top/vodplay/1-2-1.html", {}, fetch=offline) == [
+        (media, "maccms:direct")
+    ]
+
+
+def test_maccms_encrypt2_dead_second_page_yields_nothing():
+    """base64 解出的是二级播放页且已 404：不要把它当候选，交给上层换线路。"""
+    page = _encrypt2_page("https://www.lmm85.com/play/7817_1_1.html", from_key="lmm")
+
+    def not_found(url, headers=None):
+        return FetchResult(404, {}, b"", url)
+
+    assert maccms.candidates(page, "https://www.7sefun.top/vodplay/1-1-1.html", {}, fetch=not_found) == []
+
+
+SEFUN_SEARCH_HTML = """
+<html><body><div class="videos">
+  <div class="video anim"><div class="video-time">10集全</div>
+    <a class="video-wrapper" href="/voddetail/26976.html"><img src="/a.jpg" alt="x"></a>
+    <div class="video-by">葬送的芙莉莲 第二季</div>
+    <div class="video-name"></div></div>
+  <div class="video anim"><div class="video-time">28集全</div>
+    <a class="video-wrapper" href="/voddetail/32644.html"><img src="/b.jpg" alt="y"></a>
+    <div class="video-by">葬送的芙莉莲</div>
+    <div class="video-name"></div></div>
+</div></body></html>
+"""
+
+
+def test_online_search_reads_card_title_from_block(monkeypatch):
+    """搜索卡片标题在 div.video-by 里（链接本身没有文本），不能取成空标题或重复。"""
+    rule = {
+        "baseURL": "https://www.7sefun.top",
+        "searchURL": "https://www.7sefun.top/vodsearch/@keyword----------1---.html",
+        "searchList": "//div[contains(@class,'video') and contains(@class,'anim')]",
+        "searchName": ".//div[contains(@class,'video-by')][1]",
+        "searchResult": ".//a[contains(@href,'/voddetail/')][1]",
+    }
+
+    def fetch(url, **kwargs):
+        return FetchResult(200, {}, SEFUN_SEARCH_HTML.encode("utf-8"), url)
+
+    monkeypatch.setattr(online_net, "fetch", fetch)
+    items = rule_engine.search(rule, "芙莉莲")
+    assert [item["title"] for item in items] == ["葬送的芙莉莲 第二季", "葬送的芙莉莲"]
+    assert [item["url"] for item in items] == [
+        "https://www.7sefun.top/voddetail/26976.html",
+        "https://www.7sefun.top/voddetail/32644.html",
     ]
 
 
@@ -440,6 +514,41 @@ def test_online_proxy_serves_hls_and_mp4(monkeypatch):
     assert asyncio.run(collect()) == b"0123456789"
 
 
+def test_online_proxy_clamps_open_range_for_mp4(monkeypatch):
+    """浏览器只顾 `bytes=0-` 时要收敛成有限窗口，否则上游整文件回 200 会被大小上限判死。"""
+    from app.services import online_proxy
+
+    limit = settings.online_proxy_max_bytes
+    assert online_proxy._clamp_range(None, limit) == "bytes=0-%d" % (limit - 1)
+    assert online_proxy._clamp_range("bytes=0-", limit) == "bytes=0-%d" % (limit - 1)
+    assert online_proxy._clamp_range("bytes=0-99", limit) == "bytes=0-99"
+    assert online_proxy._clamp_range("bytes=%d-" % limit, limit) == "bytes=%d-%d" % (limit, limit * 2 - 1)
+    assert online_proxy._clamp_range("bytes=-500", limit) == "bytes=-500"
+
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["range"] = request.headers.get("range")
+        return httpx.Response(
+            206,
+            headers={"content-type": "video/mp4", "content-range": "bytes 0-1023/5000000"},
+            stream=httpx.ByteStream(b"x" * 1024),
+        )
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(
+        online_proxy.httpx, "AsyncClient",
+        lambda *args, **kwargs: real(*args, transport=httpx.MockTransport(handler), **kwargs),
+    )
+    monkeypatch.setattr(online_net, "validate_url", lambda url: url)
+    token, _ = online_proxy.make_token(
+        user_id=1, rule_id=2, anime_id=3, episode_key="ep-1", url="https://cdn.example/big.mp4"
+    )
+    media = asyncio.run(online_proxy.serve(token, 1, method="GET", range_header="bytes=0-"))
+    assert media.status_code in (200, 206)
+    assert seen["range"] == "bytes=0-%d" % (limit - 1)
+
+
 def _ts_stream(count=64):
     """构造一串同步字节对齐的假 TS 包。"""
     packet = b"\x47" + b"\x00" * 187
@@ -520,6 +629,39 @@ EMBED_RULE = {
     "chapterResult": ".//a",
     "videoURL": None,
 }
+
+
+def test_embed_public_https_exception_is_scoped(monkeypatch):
+    monkeypatch.setattr(settings, "online_embed_https_hosts", "player.example:8443")
+    monkeypatch.setattr(online_net.socket, "getaddrinfo", lambda *a, **kw: [(0, 0, 0, "", ("8.8.8.8", 8443))])
+    url = "https://player.example:8443/watch"
+    assert online_net.validate_url(url, embed=True) == url
+    with pytest.raises(online_net.UnsafeURL):
+        online_net.validate_url(url)
+    for other in ("http://player.example:8443", "https://other.example:8443",
+                  "https://player.example:8444", "https://player.example:bad",
+                  "https://user@player.example:8443", "https://player.example:0"):
+        with pytest.raises(online_net.UnsafeURL):
+            online_net.validate_url(other, embed=True)
+    monkeypatch.setattr(online_net.socket, "getaddrinfo", lambda *a, **kw: [(0, 0, 0, "", ("127.0.0.1", 8443))])
+    with pytest.raises(online_net.UnsafeURL):
+        online_net.validate_url(url, embed=True)
+
+
+def test_embed_literal_media_only(monkeypatch):
+    def fetch(url, **kwargs):
+        assert kwargs["embed"] and url.endswith("?id=1&line=3")
+        return FetchResult(200, {}, page.encode(), url)
+
+    monkeypatch.setattr(online_net, "fetch", fetch)
+    frame = '<iframe src="https://player.example:8443/?id=1&amp;line=3"></iframe>'
+    page = """<script>var Vurl = 'https://cdn.example/real.m3u8?t=1';</script>"""
+    assert embed_resolver.candidates(frame, "https://example.org/", {}) == [
+        ("https://cdn.example/real.m3u8?t=1", "embed:literal")
+    ]
+    for page in ('var Vurl = "opaque";', 'var Vurl = "javascript:bad.mp4";',
+                 'var Vurl = "https://cdn.example/demo.mp4" + token;'):
+        assert not embed_resolver.candidates(frame, "https://example.org/", {})
 
 
 def test_online_embed_iframe_resolve(env, monkeypatch):
