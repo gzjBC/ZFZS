@@ -544,6 +544,32 @@ def test_online_permissions(env):
     Client().err("GET", f"/api/v1/online/animes/{anime_id}", code=1100, http=401)
 
 
+def test_online_scope_all_shares_owner_rules(env, monkeypatch):
+    client, owner = env
+    anime_id, rule_id, _ = _setup(client)
+    viewer, _ = new_user(prefix="viewer")
+    viewer.err("GET", "/api/v1/online/rules", code=1002, http=404)
+
+    monkeypatch.setattr(settings, "online_view_scope", "all")
+    rules = viewer.ok("GET", "/api/v1/online/rules")
+    assert rules["total"] == 1
+    assert rules["items"][0]["id"] == rule_id
+    auto = viewer.ok("POST", "/api/v1/online/search-all", json={"keyword": "龙脊"})
+    assert any(row["rule_id"] == rule_id for row in auto["items"])
+
+    bound = viewer.ok(
+        "PUT",
+        f"/api/v1/online/animes/{anime_id}/binding",
+        json={"rule_id": rule_id, "entry_url": "https://example.invalid/anime/1", "entry_title": "在线测试番"},
+    )
+    assert bound["binding"]["rule_id"] == rule_id
+    view = viewer.ok("GET", f"/api/v1/online/animes/{anime_id}")
+    assert view["status"] == "ready"
+    resolved = viewer.ok("POST", f"/api/v1/online/animes/{anime_id}/episodes/ep-1/resolve", json={})
+    assert resolved["play_type"] == "hls"
+    viewer.err("POST", "/api/v1/online/rules/import", code=1002, http=404, json={"rules": [RULE]})
+
+
 def test_online_rule_disable_and_delete_cascade(env):
     client, _ = env
     anime_id, rule_id, _ = _setup(client)

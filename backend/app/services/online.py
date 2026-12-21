@@ -124,15 +124,32 @@ def _anime_checked(db: Session, anime_id: int):
     return anime
 
 
-def _rule_checked(db: Session, user_id: int, rule_id: int) -> OnlineRule:
+def _rules_user_id(user_id: int) -> int:
+    """规则归属：owner 管规则；开放给所有登录账号时，查看者只读复用 owner 的规则。"""
+    owner = int(settings.online_owner_user_id or settings.media_owner_user_id or 0)
+    if settings.online_view_scope == "all" and owner and user_id != owner:
+        return owner
+    return user_id
+
+
+def _rule_by_id(db: Session, user_id: int, rule_id: int) -> OnlineRule | None:
     rule = repo.rule(db, user_id, rule_id)
+    if rule is None:
+        owner_id = _rules_user_id(user_id)
+        if owner_id != user_id:
+            rule = repo.rule(db, owner_id, rule_id)
+    return rule
+
+
+def _rule_checked(db: Session, user_id: int, rule_id: int) -> OnlineRule:
+    rule = _rule_by_id(db, user_id, rule_id)
     if rule is None:
         raise errors.not_found("规则不存在")
     return rule
 
 
 def list_rules(db: Session, user_id: int, page: int, page_size: int) -> dict:
-    rows, total = repo.rules(db, user_id, page, page_size)
+    rows, total = repo.rules(db, _rules_user_id(user_id), page, page_size)
     return {
         "items": [_rule_summary(row) for row in rows],
         "page": page,
@@ -246,7 +263,7 @@ def search_all(db: Session, user_id: int, keyword: str, *, limit: int = 6) -> di
     每条规则单独隔离失败：某站挂了只会在 groups 里带上原因，不影响其他站。
     并发只跑网络部分，规则配置和 Session 都在主线程取好，避免跨线程用 Session。
     """
-    rows, _total = repo.rules(db, user_id, 1, 200)
+    rows, _total = repo.rules(db, _rules_user_id(user_id), 1, 200)
     prepared: list[tuple[int, str, dict]] = []
     groups: list[dict] = []
     for row in rows:
@@ -481,7 +498,7 @@ def probe_sources(db: Session, user_id: int, anime_id: int, items: list, *, limi
     全程不写绑定、不签发播放 token，单条失败只影响自己；结果用于排序和淘汰卡源。
     """
     _anime_checked(db, anime_id)
-    rows, _total = repo.rules(db, user_id, 1, 200)
+    rows, _total = repo.rules(db, _rules_user_id(user_id), 1, 200)
     by_id = {row.id: row for row in rows}
     results: list[dict] = []
     jobs: list[tuple[OnlineRule, dict, str, str]] = []
@@ -686,7 +703,7 @@ def get_view(
     binding = repo.binding(db, user_id, anime_id)
     if binding is None:
         return {"status": "unbound", "binding": None, "roads": [], "episodes": []}
-    rule = repo.rule(db, user_id, binding.rule_id)
+    rule = _rule_by_id(db, user_id, binding.rule_id)
     if rule is None:
         return {"status": "unbound", "binding": None, "roads": [], "episodes": []}
     fetched = parse_iso(binding.fetched_at or "")
@@ -808,7 +825,7 @@ def _resolve(
     binding = repo.binding(db, user_id, anime_id)
     if binding is None:
         raise errors.not_found("尚未绑定在线源")
-    rule = repo.rule(db, user_id, binding.rule_id)
+    rule = _rule_by_id(db, user_id, binding.rule_id)
     if rule is None:
         raise errors.not_found("规则不存在")
     _episode_in_binding(binding, episode_key, binding.road_index)
