@@ -1,0 +1,133 @@
+/* 仅供回环地址和本地文件使用。夜景随标题滚走，避免月亮透到正文下方。 */
+:root {
+  --bg: #0d0f19;
+  --text-3: #949fba;
+  --night-ease: cubic-bezier(.2,.72,.22,1);
+}
+
+body {
+  background:
+    radial-gradient(ellipse 70% 520px at 8% 0, #242651, transparent),
+    radial-gradient(ellipse 45% 960px at 100% 260px, #19203c, transparent),
+    var(--bg);
+}
+.view:not(#view-home)::before, #view-home .hero::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: clamp(390px, 30vw, 570px);
+  z-index: -1;
+  pointer-events: none;
+  mask-image: linear-gradient(black 58%, transparent);
+  background:
+    linear-gradient(90deg, #090d2099, transparent 48%, transparent 74%, #0a0f2287),
+    url("night-sky.svg") var(--sky-x, 68%) 0 / clamp(1300px, 100%, 1920px) auto no-repeat;
+}
+/* 首页把地平线放在主推图下方，位置跟随实际图片高度。 */
+#view-home { overflow-x: clip; }
+#view-home .hero { position: relative; }
+#view-home .hero::before {
+  top: calc(100% - 64px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100vw;
+  mask-image: linear-gradient(transparent, black 14% 60%, transparent);
+}
+.view:has(.detail-grid)::before { opacity: .36; }
+@media (max-width: 768px) {
+  .view { --sky-x: calc(100% + 368px); }
+  .page-head p { color: #d7def1; }
+  .filter-dim { flex-basis: auto; }
+  .tag-picker { width: 100%; }
+}
+@media (min-width: 1921px) {
+  .view:not(#view-home)::before, #view-home .hero::before {
+    max-width: 1920px;
+    left: 50%;
+    transform: translateX(-50%);
+    mask-image: linear-gradient(90deg, transparent, black 14% 86%, transparent),
+                linear-gradient(transparent, black 14% 60%, transparent);
+    mask-composite: intersect;
+  }
+}
+
+.nav {
+  background: rgb(12 15 32 / 81%);
+  border-bottom-color: #b7bcff20;
+}
+.logo-mark, .btn-primary {
+  background-image: linear-gradient(125deg, #a49aff55, transparent 48%, #5928ca66);
+  box-shadow: 0 4px 18px #6855ff33;
+}
+.page-head, .detail-title, .section-head {
+  text-shadow: 0 1px 8px #0a0c21aa;
+}
+.page-head { --text-3: #c4cae3; }
+.filter-bar, .empty, .sub-card, .info-grid, .track-zone {
+  background: linear-gradient(118deg, #23273ee8, #15192aef 72%);
+  border-color: #a9b2ff29;
+  box-shadow: inset 0 1px #ffffff05, 0 8px 28px #05061a24;
+}
+.anime-card { border-color: #b1bbff1c; }
+.section-title::before {
+  background: linear-gradient(#ad9aff, #705bff);
+  box-shadow: 0 0 12px #9672ff55;
+}
+.footer { background: #0d101df5; }
+:is(.input, .tag-input, .search-box input, .select):focus {
+  border-color: var(--primary-2);
+  box-shadow: 0 0 0 3px var(--primary-dim);
+}
+:focus-visible { outline: 2px solid var(--primary-2); outline-offset: 3px; }
+
+/* 仅移动标题等小块。整页变换会让详情底栏失去视口定位。 */
+@keyframes night-fade { from { opacity: 0; } }
+@keyframes night-rise { from { opacity: 0; transform: translateY(9px); } }
+@keyframes night-pop { from { opacity: 0; transform: translateY(-5px) scale(.975); } }
+@keyframes night-line { from { transform: scaleX(.25); opacity: .2; } }
+
+@media (prefers-reduced-motion: no-preference) {
+  .page-enter { animation: night-fade .22s var(--night-ease); }
+  .page-enter :is(.page-head, .hero-info, .auth-card, .detail-title) {
+    animation: night-rise .32s var(--night-ease);
+  }
+  .nav-link.active::after, .seg-tab.on::after, .auth-tab.on::after {
+    animation: night-line .24s var(--night-ease);
+  }
+  .dropdown.show, .pop-menu.show, .tag-suggest.on {
+    transform-origin: top;
+    animation: night-pop .18s var(--night-ease);
+  }
+  .modal-mask.show { animation: night-fade .16s ease-out; }
+  .modal-mask.show .modal { animation: night-pop .23s var(--night-ease); }
+  .anime-card, .sub-card, .stat-card, .entry {
+    transition: transform .26s var(--night-ease), border-color .22s, box-shadow .26s;
+  }
+  .cover img, .hero-main img { transition: transform .54s var(--night-ease); }
+  .input, .tag-input, .search-box input, .select {
+    transition: border-color .18s, box-shadow .18s;
+  }
+  :is(.btn, .page-btn, .icon-btn, .track-btn, .chip):not(:disabled):active {
+    transform: scale(.97);
+    transition-duration: .09s;
+  }
+  @media (hover: hover) {
+    .anime-card:hover, .sub-card:hover, .stat-card:hover, .entry:hover {
+      box-shadow: 0 10px 22px #06061666, 0 0 16px #7b6cff1c;
+    }
+    .hero-main:hover img { transform: scale(1.025); }
+    .anime-card:hover .cover img { transform: scale(1.035); }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+  .anime-card:hover, .anime-card:hover .cover img, .sub-card:hover,
+  .stat-card:hover, .entry:hover { transform: none; }
+}

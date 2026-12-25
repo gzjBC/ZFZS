@@ -492,6 +492,17 @@ a{color:inherit;text-decoration:none}
 </style>
 <link rel="stylesheet" href="assets/media.css">
 <link rel="stylesheet" href="assets/online.css?v=20261217-6">
+<script>
+// 本机预览样式，域名访问沿用原版。
+const localAppearance = location.protocol === "file:" ||
+  ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+if (localAppearance) {
+  const style = document.createElement("link");
+  style.rel = "stylesheet";
+  style.href = "assets/local-night.css?v=20261222-2";
+  document.head.append(style);
+}
+</script>
 </head>
 <body>
 
@@ -664,6 +675,7 @@ const BACKEND_ORIGIN = /^https?:\/\//i.test(CONFIG.apiBase)
 const Net = { mode: "mock" };
 let pageData = {};
 let navigation = 0;
+let lastRenderedPath = null;
 
 class ApiError extends Error {
   constructor(code, message){ super(message || "请求失败"); this.code = code; }
@@ -1036,7 +1048,17 @@ async function navigate(){
   const previous = document.activeElement;
   updateChrome(path);
   app.setAttribute("aria-busy","true");
-  if(pageData.path !== path) app.innerHTML = '<section class="view"><div class="wrap"><div class="empty">加载中…</div></div></section>';
+  // 本机切页时短请求直接交接内容，避免加载框一闪而过。
+  const showLoading = () => {
+    if(id === navigation) app.innerHTML = '<section class="view"><div class="wrap"><div class="empty">加载中…</div></div></section>';
+  };
+  let loadingTimer;
+  if(pageData.path !== path){
+    if(localAppearance && app.firstElementChild){
+      app.inert = true;
+      loadingTimer = setTimeout(showLoading, 160);
+    } else showLoading();
+  }
   try {
     const [data, unread] = await Promise.all([
       loadPage(path,q),
@@ -1075,7 +1097,11 @@ async function navigate(){
     }
     app.innerHTML = '<section class="view"><div class="wrap"><div class="empty"><h4>加载失败</h4><p>'+esc(e.message)+'</p><button class="btn btn-primary" data-retry>重试</button></div></div></section>';
   } finally {
-    if(id === navigation) app.removeAttribute("aria-busy");
+    clearTimeout(loadingTimer);
+    if(id === navigation){
+      if(localAppearance) app.inert = false;
+      app.removeAttribute("aria-busy");
+    }
   }
 }
 
@@ -2595,7 +2621,14 @@ function render(){
   else if(path === "/settings/online") html = renderOnlineRulesPage();
   else html = render404(path);
   const isAuth = path === "/login" || path === "/register";
-  $("app").innerHTML = html + (isAuth ? "" : footerHtml());
+  const app = $("app");
+  if(localAppearance) app.inert = false;
+  app.innerHTML = html + (isAuth ? "" : footerHtml());
+  // 只在页面变化时入场。同页筛选、输入和进度回写不重播动效。
+  if(localAppearance && lastRenderedPath !== path){
+    lastRenderedPath = path;
+    app.firstElementChild?.classList.add("page-enter");
+  }
   const media = $("animeMedia");
   if(media){
     const anime = findById(path.split("/")[2]);
