@@ -29,31 +29,45 @@ class ProgressIn(BaseModel):
     revision: int = Field(ge=0)
 
 
-def owner(user: User = Depends(get_current_user)) -> int:
-    media.require_owner(user.id)
+def access(user: User = Depends(get_current_user)) -> int:
+    media.require_access(user.id)
+    return media.library_owner_id(user.id)
+
+
+def viewer_id(user: User = Depends(get_current_user)) -> int:
     return user.id
 
 
 @router.get("/animes/{anime_id}")
-def library(anime_id: int, user_id: int = Depends(owner), db: Session = Depends(get_db)):
-    return ok(media.library(db, user_id, anime_id))
+def library(
+    anime_id: int,
+    user_id: int = Depends(access),
+    progress_user: int = Depends(viewer_id),
+    db: Session = Depends(get_db),
+):
+    return ok(media.library(db, user_id, anime_id, progress_user))
 
 
 @router.put("/animes/{anime_id}/source")
 def bind_source(
-    anime_id: int, payload: SourceIn, user_id: int = Depends(owner), db: Session = Depends(get_db)
+    anime_id: int, payload: SourceIn, user_id: int = Depends(access), db: Session = Depends(get_db)
 ):
     return ok(media.bind_source(db, user_id, anime_id, payload.source))
 
 
 @router.get("/animes/{anime_id}/resources")
-def resources(anime_id: int, user_id: int = Depends(owner), db: Session = Depends(get_db)):
+def resources(anime_id: int, user_id: int = Depends(access), db: Session = Depends(get_db)):
     return ok(media.resources(db, user_id, anime_id))
 
 
 @router.post("/animes/{anime_id}/source/discover")
-def discover_source(anime_id: int, user_id: int = Depends(owner), db: Session = Depends(get_db)):
-    enforce(f"mikan-source:{user_id}", 12)
+def discover_source(
+    anime_id: int,
+    user_id: int = Depends(access),
+    progress_user: int = Depends(viewer_id),
+    db: Session = Depends(get_db),
+):
+    enforce(f"mikan-source:{progress_user}", 12)
     return ok(media.discover_source(db, user_id, anime_id))
 
 
@@ -62,7 +76,7 @@ def candidates(
     anime_id: int,
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
-    user_id: int = Depends(owner),
+    user_id: int = Depends(access),
     db: Session = Depends(get_db),
 ):
     return ok(media.candidates(db, user_id, anime_id, page, page_size))
@@ -73,7 +87,7 @@ def attach(
     anime_id: int,
     payload: EpisodeIn,
     episode_no: int = Path(ge=1, le=100_000),
-    user_id: int = Depends(owner),
+    user_id: int = Depends(access),
     db: Session = Depends(get_db),
 ):
     return ok(media.attach(db, user_id, anime_id, episode_no, payload.candidate_token))
@@ -81,19 +95,27 @@ def attach(
 
 @router.head("/episodes/{episode_id}/video", include_in_schema=False)
 @router.get("/episodes/{episode_id}/video", response_class=FileResponse)
-def video(episode_id: int, user_id: int = Depends(owner), db: Session = Depends(get_db)):
+def video(episode_id: int, user_id: int = Depends(access), db: Session = Depends(get_db)):
     path, info = media.locate(db, user_id, episode_id)
     return FileResponse(path, media_type="video/mp4", headers=_FILE_HEADERS, stat_result=info)
 
 
 @router.get("/episodes/{episode_id}/subtitle", response_class=FileResponse)
-def subtitle(episode_id: int, user_id: int = Depends(owner), db: Session = Depends(get_db)):
+def subtitle(episode_id: int, user_id: int = Depends(access), db: Session = Depends(get_db)):
     path, info = media.locate(db, user_id, episode_id, subtitle=True)
     return FileResponse(path, media_type="text/vtt", headers=_FILE_HEADERS, stat_result=info)
 
 
 @router.put("/episodes/{episode_id}/progress")
 def save_progress(
-    episode_id: int, payload: ProgressIn, user_id: int = Depends(owner), db: Session = Depends(get_db)
+    episode_id: int,
+    payload: ProgressIn,
+    user_id: int = Depends(access),
+    progress_user: int = Depends(viewer_id),
+    db: Session = Depends(get_db),
 ):
-    return ok(media.save_progress(db, user_id, episode_id, payload.position_ms, payload.revision))
+    return ok(
+        media.save_progress(
+            db, user_id, episode_id, payload.position_ms, payload.revision, progress_user
+        )
+    )

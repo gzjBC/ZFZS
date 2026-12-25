@@ -53,11 +53,15 @@ def cache_source(db: Session, user_id: int, anime_id: int, mikan_id: int, releas
     )
 
 
-def episodes(db: Session, user_id: int, anime_id: int) -> list[tuple[MediaEpisode, MediaProgress | None]]:
+def episodes(
+    db: Session, user_id: int, anime_id: int, progress_user_id: int | None = None
+) -> list[tuple[MediaEpisode, MediaProgress | None]]:
+    progress_user_id = user_id if progress_user_id is None else progress_user_id
     stmt = (
         select(MediaEpisode, MediaProgress)
         .outerjoin(
-            MediaProgress, (MediaProgress.episode_id == MediaEpisode.id) & (MediaProgress.user_id == user_id)
+            MediaProgress,
+            (MediaProgress.episode_id == MediaEpisode.id) & (MediaProgress.user_id == progress_user_id),
         )
         .where(MediaEpisode.user_id == user_id, MediaEpisode.anime_id == anime_id)
         .order_by(MediaEpisode.episode_no)
@@ -104,7 +108,7 @@ def attach(
     else:
         db.execute(
             update(MediaProgress)
-            .where(MediaProgress.user_id == user_id, MediaProgress.episode_id == slot.id)
+            .where(MediaProgress.episode_id == slot.id)
             .values(position_ms=0, revision=MediaProgress.revision + 1, updated_at=now)
         )
 

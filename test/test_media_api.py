@@ -48,6 +48,7 @@ def library(user, tmp_path, monkeypatch):
     c, owner = user
     monkeypatch.setattr(settings, "media_owner_user_id", owner["id"])
     monkeypatch.setattr(settings, "media_root", str(tmp_path))
+    monkeypatch.setattr(settings, "media_view_scope", "owner")
     anime_id = create_anime(
         {
             "title": "媒体测试作品",
@@ -151,6 +152,51 @@ def test_owner_range_subtitles_and_file_moved(library):
     path.rename(root / "moved.mp4")
     c.err("GET", url + "/video", code=1002, http=404)
     assert not c.ok("GET", _prefix(anime_id))["episodes"][0]["available"]
+
+
+def test_scope_all_shares_library_and_keeps_progress(library, monkeypatch):
+    c, anime_id, root = library
+    path, token, episode_id = _attach(c, anime_id, root)
+    c.ok(
+        "PUT",
+        f"/api/v1/media/episodes/{episode_id}/progress",
+        json={"position_ms": 1200, "revision": 1},
+    )
+    viewer, _ = new_user(prefix="mv")
+    monkeypatch.setattr(settings, "media_view_scope", "all")
+
+    view = viewer.ok("GET", _prefix(anime_id))
+    assert [item["id"] for item in view["episodes"]] == [episode_id]
+    assert view["episodes"][0]["position_ms"] == 0
+
+    viewer.ok("PUT", _prefix(anime_id) + "/source", json={"source": "4132"})
+    assert c.ok("GET", _prefix(anime_id))["mikan_id"] == 4132
+    saved = viewer.ok(
+        "PUT",
+        f"/api/v1/media/episodes/{episode_id}/progress",
+        json={"position_ms": 3000, "revision": 0},
+    )
+    assert saved == {"position_ms": 3000, "revision": 1}
+    assert viewer.ok("GET", _prefix(anime_id))["episodes"][0]["position_ms"] == 3000
+    assert c.ok("GET", _prefix(anime_id))["episodes"][0]["position_ms"] == 1200
+
+    second = root / "媒体测试作品 S01E02.mp4"
+    second.write_bytes(_mp4_bytes())
+    scan = viewer.ok("GET", _prefix(anime_id) + "/candidates")
+    token2 = next(row["candidate_token"] for row in scan["items"] if row["file_name"] == second.name)
+    viewer.ok("PUT", _prefix(anime_id) + "/episodes/2", json={"candidate_token": token2})
+    assert len(c.ok("GET", _prefix(anime_id))["episodes"]) == 2
+
+    async def check_range():
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://localhost", cookies=viewer.cookies
+        ) as client:
+            video = await client.get(
+                f"/api/v1/media/episodes/{episode_id}/video", headers={"Range": "bytes=0-7"}
+            )
+            assert video.status_code == 206 and video.content == path.read_bytes()[:8]
+
+    asyncio.run(check_range())
 
 
 def test_resume_is_per_episode_and_does_not_change_track(library):

@@ -46,7 +46,7 @@ uv run uvicorn app.main:app --host 127.0.0.1 --port 8000
 | 密钥 | 显式保存独立的 `SECRET_KEY` 和 `INTERNAL_TOKEN`。未指定签名密钥时会尝试读取 `.cache/secret.key`，首次回退值兼容旧开发环境。迁移时保留原密钥，否则会话和已加密的个人 AI 凭证可能失效 |
 | 限流 | 注册和登录各按 IP 每分钟 10 次，AI 按用户每分钟 20 次。通过 `REGISTER_RATE_LIMIT`、`LOGIN_RATE_LIMIT`、`AI_RATE_LIMIT` 调整 |
 | 时间 | `TIMEZONE_OFFSET_HOURS=8`，`STALLED_AFTER_DAYS=90`，已读提醒保留 `NOTIFICATION_RETENTION_DAYS=90` 天。季度测试可临时设 `CURRENT_SEASON_OVERRIDE=2026Q4`，结束后清空 |
-| 本地媒体 | `MEDIA_OWNER_USER_ID` 填登录后个人接口中的数字 ID，`MEDIA_ROOT` 填后端可读目录。都配置后才能使用。蜜柑由 `MIKAN_BASE_URL`、`MIKAN_TIMEOUT` 和 `MIKAN_CACHE_SECONDS` 控制，默认超时 6 秒、缓存 900 秒 |
+| 本地媒体 | `MEDIA_OWNER_USER_ID` 填登录后个人接口中的数字 ID，`MEDIA_ROOT` 填后端可读目录。都配置后才能使用。`MEDIA_VIEW_SCOPE` 默认 `owner`；改为 `all` 后所有登录账号共享 owner 的媒体目录/来源/剧集，续播进度仍按账号隔离。蜜柑由 `MIKAN_BASE_URL`、`MIKAN_TIMEOUT` 和 `MIKAN_CACHE_SECONDS` 控制，默认超时 6 秒、缓存 900 秒 |
 | 在线播放 | `ONLINE_ENABLED` 默认关闭，开启时指定 `ONLINE_OWNER_USER_ID`。值为 0 时回退到媒体库所有者。`ONLINE_VIEW_SCOPE` 默认 `owner`；改为 `all` 后其他登录用户只读复用 owner 的规则，规则仍由 owner 管理，绑定与进度按用户隔离 |
 | 在线资源限制 | `ONLINE_TIMEOUT` 为 15 秒，`ONLINE_RESOLVE_TTL` 为 300 秒，`ONLINE_CHAPTER_TTL` 为 600 秒。`ONLINE_MAX_RULES` 为 200，`ONLINE_RATE_LIMIT` 为 20，`ONLINE_PROXY_MAX_BYTES` 为 64 MiB |
 

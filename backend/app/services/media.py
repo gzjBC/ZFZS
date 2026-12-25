@@ -26,9 +26,22 @@ from app.services.episode_numbers import identify
 from app.services.title_match import normalize, similarity
 
 
-def require_owner(user_id: int) -> None:
-    if not settings.media_root or user_id != settings.media_owner_user_id:
+def require_access(user_id: int) -> None:
+    if not settings.media_root:
         raise errors.not_found("媒体库不可用")
+    if settings.media_view_scope == "all":
+        if not settings.media_owner_user_id:
+            raise errors.not_found("媒体库不可用")
+        return
+    if user_id != settings.media_owner_user_id:
+        raise errors.not_found("媒体库不可用")
+
+
+def library_owner_id(user_id: int) -> int:
+    """媒体库归属：开放时所有账号共用 owner 的目录和剧集；续播进度仍按查看者保存。"""
+    if settings.media_view_scope == "all" and settings.media_owner_user_id:
+        return settings.media_owner_user_id
+    return user_id
 
 
 def _anime(db: Session, anime_id: int) -> Anime:
@@ -55,12 +68,13 @@ def _bound_video(root: Path, row: MediaEpisode) -> tuple[Path, os.stat_result] |
     return None
 
 
-def library(db: Session, user_id: int, anime_id: int) -> dict:
+def library(db: Session, user_id: int, anime_id: int, progress_user_id: int | None = None) -> dict:
     _anime(db, anime_id)
     root = media_files.library_root()
+    progress_user_id = user_id if progress_user_id is None else progress_user_id
     source = repo.source(db, user_id, anime_id)
     items = []
-    for row, progress in repo.episodes(db, user_id, anime_id):
+    for row, progress in repo.episodes(db, user_id, anime_id, progress_user_id):
         available = root is not None and _bound_video(root, row) is not None
         items.append(
             {
@@ -272,9 +286,17 @@ def locate(
     return located
 
 
-def save_progress(db: Session, user_id: int, episode_id: int, position: int, revision: int) -> dict:
+def save_progress(
+    db: Session,
+    user_id: int,
+    episode_id: int,
+    position: int,
+    revision: int,
+    progress_user_id: int | None = None,
+) -> dict:
     _episode(db, user_id, episode_id)
-    if not repo.save_position(db, user_id, episode_id, position, revision):
+    progress_user_id = user_id if progress_user_id is None else progress_user_id
+    if not repo.save_position(db, progress_user_id, episode_id, position, revision):
         raise errors.AppError(errors.CONFLICT, "续播位置已更新，请重新打开剧集", http_status=409)
     db.commit()
     return {"position_ms": position, "revision": revision + 1}

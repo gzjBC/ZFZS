@@ -76,6 +76,7 @@ class Settings(BaseSettings):
     # --- 个人媒体库，两个值均配置后开放给指定账号 ---
     media_root: str = ""
     media_owner_user_id: int = Field(default=0, ge=0)
+    media_view_scope: str = "owner"  # owner | all
     mikan_base_url: str = "https://mikanani.me"
     mikan_timeout: float = Field(default=6.0, gt=0, le=30)
     mikan_cache_seconds: int = Field(default=900, ge=60)
